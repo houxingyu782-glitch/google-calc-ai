@@ -89,18 +89,19 @@
     appShell: $('app-shell'),
     statusTime: $('status-time'),
     statusBatteryPct: $('status-battery-pct'),
+    vivoBatteryFill: $('vivo-battery-fill'),
     calcView: $('calc-view'),
     chatView: $('chat-view'),
+    calcReadout: $('calc-readout'),
     calcValue: $('calc-value'),
+    calcCursor: $('calc-cursor'),
     calcPreview: $('calc-preview'),
     keypad: $('keypad'),
-    sciBar: $('sci-bar'),
-    sciExtraBar: $('sci-extra-bar'),
+    sciPanel: $('sci-panel'),
     btnSciToggle: $('btn-sci-toggle'),
     btnSecretEntry: $('btn-secret-entry'),
     btnCalcFullscreen: $('btn-calc-fullscreen'),
     btnHistory: $('btn-history'),
-    btnHandleHistory: $('btn-handle-history'),
     historySheet: $('history-sheet'),
     historyList: $('history-list'),
     btnClearHistory: $('btn-clear-history'),
@@ -251,8 +252,11 @@
     if (typeof navigator.getBattery !== 'function') return;
     navigator.getBattery().then((battery) => {
       const renderBat = () => {
-        const pct = Math.round((battery.level || 0.88) * 100);
-        dom.statusBatteryPct.textContent = `${pct}%`;
+        const pct = Math.max(1, Math.min(100, Math.round((battery.level ?? 0.74) * 100)));
+        dom.statusBatteryPct.textContent = String(pct);
+        if (dom.vivoBatteryFill) {
+          dom.vivoBatteryFill.style.width = `${pct}%`;
+        }
       };
       renderBat();
       battery.addEventListener('levelchange', renderBat);
@@ -541,13 +545,15 @@
     if (calc.isError) {
       dom.calcValue.textContent = '格式错误';
       dom.calcPreview.textContent = '';
+      dom.calcCursor.classList.add('hidden');
       adjustDisplayFontSize('格式错误');
       return;
     }
 
-    const shown = calc.expr || '0';
+    const shown = calc.expr;
     dom.calcValue.textContent = shown;
-    adjustDisplayFontSize(shown);
+    dom.calcCursor.classList.toggle('hidden', calc.justEvaluated);
+    adjustDisplayFontSize(shown || '0');
     dom.calcValue.scrollLeft = dom.calcValue.scrollWidth;
 
     // Live preview (shown when expression has an operator/function and is not just a plain number)
@@ -1509,16 +1515,14 @@
       else if (btn.dataset.action === 'equals') evaluateEquals();
     });
 
-    // Scientific quick bars
-    const handleSciClick = (e) => {
+    // Collapsible scientific panel
+    dom.sciPanel.addEventListener('click', (e) => {
       const btn = e.target.closest('.sci-btn');
       if (btn && btn.dataset.sci) inputSciToken(btn.dataset.sci);
-    };
-    dom.sciBar.addEventListener('click', handleSciClick);
-    dom.sciExtraBar.addEventListener('click', handleSciClick);
+    });
     dom.btnSciToggle.addEventListener('click', () => {
-      const isHidden = dom.sciExtraBar.hidden;
-      dom.sciExtraBar.hidden = !isHidden;
+      const isHidden = dom.sciPanel.hidden;
+      dom.sciPanel.hidden = !isHidden;
       dom.btnSciToggle.classList.toggle('open', isHidden);
     });
 
@@ -1531,7 +1535,8 @@
       }
     });
 
-    // Fullscreen buttons
+    // Fullscreen triggers (double-tap readout, sci-panel button, or chat header button)
+    dom.calcReadout.addEventListener('dblclick', toggleBrowserFullscreen);
     dom.btnCalcFullscreen.addEventListener('click', toggleBrowserFullscreen);
     dom.btnExpand.addEventListener('click', toggleBrowserFullscreen);
     document.addEventListener('fullscreenchange', syncFullscreenState);
@@ -1539,7 +1544,6 @@
 
     // History sheet
     dom.btnHistory.addEventListener('click', openHistorySheet);
-    dom.btnHandleHistory.addEventListener('click', openHistorySheet);
     dom.btnCloseHistory.addEventListener('click', closeHistorySheet);
     dom.historySheet.addEventListener('click', (e) => {
       if (e.target === dom.historySheet) closeHistorySheet();
