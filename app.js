@@ -75,6 +75,8 @@
   let isStreaming = false;
   let currentAbortController = null;
   let toastTimer = null;
+  let activeCameraStream = null;
+  let cameraFacingMode = 'environment';
 
   const calc = {
     expr: '',
@@ -119,10 +121,19 @@
     suggestionGrid: $('suggestion-grid'),
     dropOverlay: $('drop-overlay'),
     imagePreviewStrip: $('image-preview-strip'),
+    cameraInput: $('camera-input'),
     imageInput: $('image-input'),
+    btnTakePhoto: $('btn-take-photo'),
     btnUploadPhoto: $('btn-upload-photo'),
     chatInput: $('chat-input'),
     btnSend: $('btn-send'),
+
+    cameraModal: $('camera-modal'),
+    cameraVideo: $('camera-video'),
+    btnCameraClose: $('btn-camera-close'),
+    btnCameraNative: $('btn-camera-native'),
+    btnCameraFlip: $('btn-camera-flip'),
+    btnCameraShutter: $('btn-camera-shutter'),
 
     settingsSheet: $('settings-sheet'),
     btnCloseSettings: $('btn-close-settings'),
@@ -319,6 +330,7 @@
     dom.calcView.classList.add('view-active');
     dom.calcView.removeAttribute('aria-hidden');
     closeSettingsSheet();
+    closeInAppCamera();
     closeLightbox();
     document.title = '计算器';
   }
@@ -1487,7 +1499,105 @@
     }
   }
 
-  // ==================== LIGHTBOX ====================
+  // ==================== IN-APP CAMERA & LIGHTBOX ====================
+  function stopCameraStream() {
+    if (activeCameraStream) {
+      activeCameraStream.getTracks().forEach((track) => track.stop());
+      activeCameraStream = null;
+    }
+    if (dom.cameraVideo) {
+      dom.cameraVideo.srcObject = null;
+    }
+  }
+
+  function closeInAppCamera() {
+    stopCameraStream();
+    dom.cameraModal.classList.remove('open');
+    dom.cameraModal.setAttribute('aria-hidden', 'true');
+  }
+
+  async function startCameraStream(facingMode) {
+    stopCameraStream();
+    const stream = await navigator.mediaDevices.getUserMedia({
+      video: {
+        facingMode: { ideal: facingMode },
+        width: { ideal: 1920 },
+        height: { ideal: 1080 }
+      },
+      audio: false
+    });
+    activeCameraStream = stream;
+    dom.cameraVideo.srcObject = stream;
+    await dom.cameraVideo.play().catch(() => {});
+  }
+
+  async function openInAppCamera() {
+    if (pendingImages.length >= 4) {
+      showToast('单条消息最多上传 4 张图片');
+      return;
+    }
+    if (!navigator.mediaDevices || typeof navigator.mediaDevices.getUserMedia !== 'function') {
+      dom.cameraInput.click();
+      return;
+    }
+    try {
+      dom.cameraModal.classList.add('open');
+      dom.cameraModal.removeAttribute('aria-hidden');
+      await startCameraStream(cameraFacingMode);
+    } catch {
+      closeInAppCamera();
+      // Fallback to native system camera capture input
+      dom.cameraInput.click();
+    }
+  }
+
+  async function flipCameraFacing() {
+    cameraFacingMode = cameraFacingMode === 'environment' ? 'user' : 'environment';
+    try {
+      await startCameraStream(cameraFacingMode);
+    } catch {
+      cameraFacingMode = cameraFacingMode === 'environment' ? 'user' : 'environment';
+      showToast('无法切换摄像头');
+    }
+  }
+
+  function captureCameraFrame() {
+    const video = dom.cameraVideo;
+    if (!video || !video.videoWidth || !video.videoHeight) return;
+    const maxDim = 1400;
+    let width = video.videoWidth;
+    let height = video.videoHeight;
+    if (width > maxDim || height > maxDim) {
+      const ratio = Math.min(maxDim / width, maxDim / height);
+      width = Math.round(width * ratio);
+      height = Math.round(height * ratio);
+    }
+    const canvas = document.createElement('canvas');
+    canvas.width = width;
+    canvas.height = height;
+    const ctx = canvas.getContext('2d');
+    ctx.drawImage(video, 0, 0, width, height);
+
+    const dataUrl = canvas.toDataURL('image/jpeg', 0.86);
+    const base64 = dataUrl.split(',')[1] || '';
+    const sizeKB = Math.max(1, Math.round((base64.length * 3) / 4 / 1024));
+
+    pendingImages.push({
+      id: `${Date.now()}_${Math.random().toString(36).slice(2, 7)}`,
+      name: `camera_${Date.now()}.jpg`,
+      mimeType: 'image/jpeg',
+      dataUrl,
+      base64,
+      width,
+      height,
+      sizeKB
+    });
+
+    closeInAppCamera();
+    renderPendingImages();
+    updateSendButtonState();
+  }
+
   function openLightbox(src) {
     dom.lightboxImg.src = src;
     dom.lightbox.classList.add('open');
@@ -1583,12 +1693,28 @@
       dom.chatInput.value = chip.dataset.prompt || '';
       dom.chatInput.dispatchEvent(new Event('input'));
       dom.chatInput.focus();
-      if (chip.dataset.requirePhoto === 'true' && pendingImages.length === 0) {
-        dom.imageInput.click();
+      if (pendingImages.length === 0) {
+        if (chip.dataset.photoMode === 'camera') openInAppCamera();
+        else if (chip.dataset.photoMode === 'gallery') dom.imageInput.click();
       }
     });
 
-    // Photo upload, paste, drag & drop
+    // Direct camera capture, gallery upload, paste, drag & drop
+    dom.btnTakePhoto.addEventListener('click', openInAppCamera);
+    dom.btnCameraClose.addEventListener('click', closeInAppCamera);
+    dom.btnCameraFlip.addEventListener('click', flipCameraFacing);
+    dom.btnCameraShutter.addEventListener('click', captureCameraFrame);
+    dom.btnCameraNative.addEventListener('click', () => {
+      closeInAppCamera();
+      dom.cameraInput.click();
+    });
+    dom.cameraInput.addEventListener('change', () => {
+      if (dom.cameraInput.files?.length) {
+        addImageFiles(dom.cameraInput.files);
+        dom.cameraInput.value = '';
+      }
+    });
+
     dom.btnUploadPhoto.addEventListener('click', () => dom.imageInput.click());
     dom.imageInput.addEventListener('change', () => {
       if (dom.imageInput.files?.length) {
@@ -1704,6 +1830,7 @@
     // Keyboard shortcuts
     document.addEventListener('keydown', (e) => {
       if (e.key === 'Escape') {
+        if (dom.cameraModal.classList.contains('open')) { closeInAppCamera(); return; }
         if (dom.lightbox.classList.contains('open')) { closeLightbox(); return; }
         if (dom.settingsSheet.classList.contains('open')) { closeSettingsSheet(); return; }
         if (dom.historySheet.classList.contains('open')) { closeHistorySheet(); return; }
@@ -1728,6 +1855,9 @@
 
   // ==================== INIT ====================
   function init() {
+    if ('serviceWorker' in navigator && (location.protocol === 'https:' || location.hostname === 'localhost')) {
+      navigator.serviceWorker.register('./sw.js').catch(() => {});
+    }
     if (window.matchMedia?.('(display-mode: fullscreen)').matches) {
       document.documentElement.classList.add('pwa-fullscreen');
     }

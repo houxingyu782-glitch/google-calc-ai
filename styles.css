@@ -46,6 +46,11 @@ html {
   background: var(--m3-bg);
 }
 
+:fullscreen::backdrop,
+::backdrop {
+  background: var(--m3-bg);
+}
+
 body {
   position: fixed;
   inset: 0;
@@ -1018,6 +1023,103 @@ html.pwa-fullscreen .android-status-bar {
 }
 
 .primary-btn:hover { filter: brightness(1.06); }
+
+/* ==================== IN-APP CAMERA MODAL ==================== */
+.camera-modal {
+  position: absolute;
+  inset: 0;
+  background: #000000;
+  display: flex;
+  flex-direction: column;
+  opacity: 0;
+  pointer-events: none;
+  transition: opacity 0.2s ease;
+  z-index: 65;
+}
+
+.camera-modal.open {
+  opacity: 1;
+  pointer-events: auto;
+}
+
+.camera-topbar {
+  position: absolute;
+  top: max(14px, env(safe-area-inset-top));
+  left: 16px;
+  right: 16px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  z-index: 2;
+}
+
+.camera-pill-btn {
+  padding: 7px 14px;
+  border-radius: 999px;
+  background: rgba(0, 0, 0, 0.52);
+  backdrop-filter: blur(8px);
+  color: #ffffff;
+  font-size: 13.5px;
+  font-weight: 500;
+}
+
+#camera-video {
+  flex: 1 1 auto;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  background: #000;
+}
+
+.camera-controls {
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  padding: 20px 28px max(28px, calc(16px + env(safe-area-inset-bottom)));
+  background: linear-gradient(to top, rgba(0, 0, 0, 0.72), rgba(0, 0, 0, 0));
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+}
+
+.camera-side-btn,
+.camera-side-spacer {
+  width: 44px;
+  height: 44px;
+}
+
+.camera-side-btn {
+  border-radius: 50%;
+  background: rgba(255, 255, 255, 0.18);
+  color: #ffffff;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.camera-shutter-btn {
+  width: 72px;
+  height: 72px;
+  border-radius: 50%;
+  border: 4px solid #ffffff;
+  padding: 4px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  transition: transform 0.1s ease;
+}
+
+.camera-shutter-btn:active {
+  transform: scale(0.92);
+}
+
+.camera-shutter-btn span {
+  width: 100%;
+  height: 100%;
+  border-radius: 50%;
+  background: #ffffff;
+}
 
 /* ==================== LIGHTBOX ==================== */
 .lightbox {

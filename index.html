@@ -4,16 +4,17 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />
   <meta name="theme-color" content="#FCF9FE" />
+  <meta name="color-scheme" content="light" />
   <meta name="mobile-web-app-capable" content="yes" />
   <meta name="apple-mobile-web-app-capable" content="yes" />
   <meta name="apple-mobile-web-app-status-bar-style" content="default" />
   <meta name="apple-mobile-web-app-title" content="计算器" />
   <title>计算器</title>
-  <link rel="manifest" href="manifest.json?v=20261217d" />
+  <link rel="manifest" href="manifest.json?v=20261217e" />
   <link rel="icon" type="image/png" sizes="192x192" href="icon-192.png" />
   <link rel="apple-touch-icon" sizes="192x192" href="icon-192.png" />
   <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/katex@0.16.11/dist/katex.min.css" crossorigin="anonymous" />
-  <link rel="stylesheet" href="styles.css?v=20261217d" />
+  <link rel="stylesheet" href="styles.css?v=20261217e" />
 </head>
 <body>
   <main class="app-shell" id="app-shell">
@@ -205,9 +206,9 @@
             <h3>有什么可以帮你的？</h3>
             <p>支持拍照识图、LaTeX 公式排版与 Gemini / DeepSeek / OpenAI 直连。按 <kbd>Esc</kbd> 或点左上角随时切回计算器。</p>
             <div class="suggestion-grid" id="suggestion-grid">
-              <button type="button" class="suggestion-chip" data-prompt="帮我仔细识别这张照片里的内容、细节和文字信息。" data-require-photo="true">📷 识别照片内容</button>
-              <button type="button" class="suggestion-chip" data-prompt="请帮我解答图片中的题目，并用 LaTeX 写出清晰步骤。" data-require-photo="true">📝 拍题解答与公式</button>
-              <button type="button" class="suggestion-chip" data-prompt="请提取图片中的所有文字并翻译成地道中文。" data-require-photo="true">🌐 图中文字翻译</button>
+              <button type="button" class="suggestion-chip" data-prompt="帮我仔细识别这张照片里的内容、细节和文字信息。" data-photo-mode="gallery">🖼️ 识别相册照片</button>
+              <button type="button" class="suggestion-chip" data-prompt="请帮我解答图片中的题目，并用 LaTeX 写出清晰步骤。" data-photo-mode="camera">📷 拍题解答与公式</button>
+              <button type="button" class="suggestion-chip" data-prompt="请提取图片中的所有文字并翻译成地道中文。" data-photo-mode="camera">🌐 拍照翻译文字</button>
               <button type="button" class="suggestion-chip" data-prompt="公式">∑ 测试公式渲染</button>
             </div>
           </div>
@@ -229,14 +230,22 @@
         <footer class="chat-composer">
           <div class="image-preview-strip" id="image-preview-strip" hidden></div>
           <div class="composer-pill">
+            <input type="file" id="camera-input" accept="image/*" capture="environment" hidden />
             <input type="file" id="image-input" accept="image/*" multiple hidden />
-            <button type="button" class="composer-icon-btn" id="btn-upload-photo" aria-label="上传照片" title="上传或拍摄照片">
+            <button type="button" class="composer-icon-btn" id="btn-take-photo" aria-label="直接拍照" title="调用相机拍照">
               <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round">
                 <path d="M23 19a2 2 0 0 1-2 2H3a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h4l2-3h6l2 3h4a2 2 0 0 1 2 2z" />
                 <circle cx="12" cy="13" r="4" />
               </svg>
             </button>
-            <textarea id="chat-input" rows="1" placeholder="发消息，或上传/粘贴照片..." aria-label="输入消息"></textarea>
+            <button type="button" class="composer-icon-btn" id="btn-upload-photo" aria-label="从相册选图" title="从相册选择照片">
+              <svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round">
+                <rect x="3" y="3" width="18" height="18" rx="3" />
+                <circle cx="8.5" cy="8.5" r="1.5" />
+                <polyline points="21 15 16 10 5 21" />
+              </svg>
+            </button>
+            <textarea id="chat-input" rows="1" placeholder="发消息、拍照或选图..." aria-label="输入消息"></textarea>
             <button type="button" class="send-btn" id="btn-send" aria-label="发送消息" disabled>
               <svg class="icon-send" width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round">
                 <line x1="12" y1="19" x2="12" y2="5" />
@@ -329,6 +338,28 @@
       </div>
     </div>
 
+    <!-- In-App Live Camera Viewfinder Modal (stays in fullscreen) -->
+    <div class="camera-modal" id="camera-modal" aria-hidden="true">
+      <div class="camera-topbar">
+        <button type="button" class="camera-pill-btn" id="btn-camera-close">取消</button>
+        <button type="button" class="camera-pill-btn" id="btn-camera-native">系统相机</button>
+      </div>
+      <video id="camera-video" autoplay playsinline muted></video>
+      <div class="camera-controls">
+        <button type="button" class="camera-side-btn" id="btn-camera-flip" aria-label="切换前后摄像头" title="切换摄像头">
+          <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+            <polyline points="23 4 23 10 17 10" />
+            <polyline points="1 20 1 14 7 14" />
+            <path d="M3.51 9a9 9 0 0 1 14.85-3.36L23 10M1 14l4.64 4.36A9 9 0 0 0 20.49 15" />
+          </svg>
+        </button>
+        <button type="button" class="camera-shutter-btn" id="btn-camera-shutter" aria-label="拍照">
+          <span></span>
+        </button>
+        <div class="camera-side-spacer"></div>
+      </div>
+    </div>
+
     <!-- Image Lightbox -->
     <div class="lightbox" id="lightbox" aria-hidden="true">
       <button type="button" class="lightbox-close" id="btn-close-lightbox" aria-label="关闭大图">✕</button>
@@ -337,6 +368,6 @@
   </main>
 
   <script defer src="https://cdn.jsdelivr.net/npm/katex@0.16.11/dist/katex.min.js" crossorigin="anonymous"></script>
-  <script src="app.js?v=20261217d" defer></script>
+  <script src="app.js?v=20261217e" defer></script>
 </body>
 </html>
