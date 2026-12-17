@@ -274,7 +274,7 @@
       const el = document.documentElement;
       const req = el.requestFullscreen || el.webkitRequestFullscreen;
       if (req) {
-        Promise.resolve(req.call(el)).catch(() => {
+        Promise.resolve(req.call(el, { navigationUI: 'hide' })).catch(() => {
           showToast('请点击浏览器菜单「添加到主屏幕」开启全屏');
         });
       } else {

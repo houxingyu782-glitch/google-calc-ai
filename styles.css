@@ -99,12 +99,12 @@ button {
   display: none;
   align-items: center;
   justify-content: space-between;
-  min-height: max(32px, env(safe-area-inset-top));
-  padding: 2px max(22px, env(safe-area-inset-right)) 2px max(22px, env(safe-area-inset-left));
-  font-size: 13.5px;
-  font-weight: 600;
+  min-height: max(42px, env(safe-area-inset-top));
+  padding: 10px max(24px, env(safe-area-inset-right)) 4px max(24px, env(safe-area-inset-left));
+  font-size: 13px;
+  font-weight: 500;
   letter-spacing: 0.01em;
-  color: #1f1f24;
+  color: #2b2c31;
   background: var(--m3-bg);
 }
 
@@ -138,10 +138,10 @@ html.pwa-fullscreen .android-status-bar {
 
 .vivo-battery-body {
   position: relative;
-  width: 24px;
+  width: 25px;
   height: 13px;
   border-radius: 3.5px;
-  background: rgba(31, 31, 36, 0.22);
+  background: rgba(43, 44, 49, 0.3);
   overflow: hidden;
   display: flex;
   align-items: center;
@@ -153,25 +153,26 @@ html.pwa-fullscreen .android-status-bar {
   left: 0;
   top: 0;
   bottom: 0;
-  background: #232429;
+  background: #303238;
   border-radius: 3px 0 0 3px;
 }
 
 .vivo-battery-text {
   position: relative;
   z-index: 1;
-  font-size: 9px;
+  font-size: 9.5px;
   font-weight: 700;
   line-height: 1;
   color: #ffffff;
   letter-spacing: -0.02em;
+  text-shadow: 0 0 2px rgba(0, 0, 0, 0.35);
 }
 
 .vivo-battery-cap {
   width: 1.8px;
   height: 5px;
   border-radius: 0 1px 1px 0;
-  background: rgba(31, 31, 36, 0.45);
+  background: rgba(43, 44, 49, 0.42);
 }
 
 /* ==================== VIEWS STAGE ==================== */
