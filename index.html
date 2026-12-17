@@ -1,0 +1,347 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />
+  <meta name="theme-color" content="#20232A" />
+  <meta name="mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
+  <meta name="apple-mobile-web-app-title" content="计算器" />
+  <title>计算器</title>
+  <link rel="manifest" href="manifest.json?v=20261217a" />
+  <link rel="icon" type="image/png" sizes="192x192" href="icon-192.png" />
+  <link rel="apple-touch-icon" sizes="192x192" href="icon-192.png" />
+  <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/katex@0.16.11/dist/katex.min.css" crossorigin="anonymous" />
+  <link rel="stylesheet" href="styles.css?v=20261217a" />
+</head>
+<body>
+  <main class="app-shell" id="app-shell">
+    <!-- Android Material Airplane Mode Status Bar (shown in fullscreen PWA, Browser Fullscreen, or Desktop) -->
+    <header class="android-status-bar" id="android-status-bar" aria-hidden="true">
+      <div class="status-time" id="status-time">14:06</div>
+      <div class="status-icons">
+        <!-- Android Material Airplane Mode Icon -->
+        <svg class="status-svg status-airplane" width="16" height="16" viewBox="0 0 24 24" fill="currentColor">
+          <path d="M21 16v-2l-8-5V3.5c0-.83-.67-1.5-1.5-1.5S10 2.67 10 3.5V9l-8 5v2l8-2.5V19l-2 1.5V22l3.5-1 3.5 1v-1.5L13 19v-5.5l8 2.5z" />
+        </svg>
+        <!-- Android Vertical Battery Icon -->
+        <svg class="status-svg status-battery" width="11" height="16" viewBox="0 0 12 18" fill="none">
+          <rect x="3.8" y="0.6" width="4.4" height="1.8" rx="0.6" fill="currentColor" fill-opacity="0.7" />
+          <rect x="1.2" y="2.6" width="9.6" height="14.4" rx="1.6" stroke="currentColor" stroke-opacity="0.45" stroke-width="1.2" />
+          <rect x="2.6" y="4.2" width="6.8" height="11.4" rx="0.8" fill="currentColor" />
+        </svg>
+        <span class="status-battery-pct" id="status-battery-pct">88%</span>
+      </div>
+    </header>
+
+    <!-- Views Stage -->
+    <div class="views-stage">
+      <!-- ==================== GOOGLE CALCULATOR VIEW ==================== -->
+      <section class="view view-active" id="calc-view" aria-label="计算器">
+        <!-- Material You Rounded Display Card -->
+        <div class="calc-display-card" id="calc-display-area">
+          <div class="calc-card-topbar">
+            <button type="button" class="m3-icon-btn" id="btn-history" aria-label="计算历史" title="历史记录">
+              <svg width="21" height="21" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                <circle cx="12" cy="12" r="9" />
+                <polyline points="12 7 12 12 15.5 14" />
+              </svg>
+            </button>
+            <div class="calc-topbar-right">
+              <button type="button" class="m3-icon-btn" id="btn-calc-fullscreen" aria-label="沉浸全屏" title="切换沉浸全屏（隐藏手机状态栏）">
+                <svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                  <path d="M8 3H5a2 2 0 0 0-2 2v3" />
+                  <path d="M21 8V5a2 2 0 0 0-2-2h-3" />
+                  <path d="M3 16v3a2 2 0 0 0 2 2h3" />
+                  <path d="M16 21h3a2 2 0 0 0 2-2v-3" />
+                </svg>
+              </button>
+              <button type="button" class="m3-icon-btn" id="btn-secret-entry" aria-label="更多选项" title="更多选项">
+                <svg width="20" height="20" viewBox="0 0 24 24" fill="currentColor">
+                  <circle cx="12" cy="5.5" r="1.8" />
+                  <circle cx="12" cy="12" r="1.8" />
+                  <circle cx="12" cy="18.5" r="1.8" />
+                </svg>
+              </button>
+            </div>
+          </div>
+
+          <div class="calc-readout">
+            <div class="calc-input-line" id="calc-value" aria-live="polite">0</div>
+            <div class="calc-preview-line" id="calc-preview" aria-live="polite"></div>
+          </div>
+
+          <button type="button" class="calc-drag-handle" id="btn-handle-history" aria-label="展开历史记录">
+            <span></span>
+          </button>
+        </div>
+
+        <!-- Google Calculator Signature Quick Scientific Bar -->
+        <div class="sci-bar" id="sci-bar" role="group" aria-label="科学计算快捷栏">
+          <button type="button" class="sci-btn" data-sci="sqrt" aria-label="平方根">√</button>
+          <button type="button" class="sci-btn" data-sci="pi" aria-label="圆周率">π</button>
+          <button type="button" class="sci-btn" data-sci="pow" aria-label="幂运算">^</button>
+          <button type="button" class="sci-btn" data-sci="fact" aria-label="阶乘">!</button>
+          <button type="button" class="sci-expand-btn" id="btn-sci-toggle" aria-label="展开科学函数" title="展开科学函数">
+            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
+              <polyline points="6 9 12 15 18 9" />
+            </svg>
+          </button>
+        </div>
+
+        <!-- Optional Extra Scientific Row (toggled by chevron) -->
+        <div class="sci-extra-bar" id="sci-extra-bar" hidden>
+          <button type="button" class="sci-btn" data-sci="sin">sin</button>
+          <button type="button" class="sci-btn" data-sci="cos">cos</button>
+          <button type="button" class="sci-btn" data-sci="tan">tan</button>
+          <button type="button" class="sci-btn" data-sci="ln">ln</button>
+          <button type="button" class="sci-btn" data-sci="log">log</button>
+        </div>
+
+        <!-- Authentic Google Calculator 5×4 Material You Keypad -->
+        <div class="keypad" id="keypad" role="group" aria-label="计算器按键">
+          <!-- Row 1 -->
+          <button type="button" class="calc-btn btn-ac" data-action="clear" aria-label="全部清除">AC</button>
+          <button type="button" class="calc-btn btn-op" data-action="paren" aria-label="括号">( )</button>
+          <button type="button" class="calc-btn btn-op" data-action="percent" aria-label="百分比">%</button>
+          <button type="button" class="calc-btn btn-op" data-op="/" aria-label="除以">÷</button>
+
+          <!-- Row 2 -->
+          <button type="button" class="calc-btn btn-num" data-digit="7">7</button>
+          <button type="button" class="calc-btn btn-num" data-digit="8">8</button>
+          <button type="button" class="calc-btn btn-num" data-digit="9">9</button>
+          <button type="button" class="calc-btn btn-op" data-op="*" aria-label="乘以">×</button>
+
+          <!-- Row 3 -->
+          <button type="button" class="calc-btn btn-num" data-digit="4">4</button>
+          <button type="button" class="calc-btn btn-num" data-digit="5">5</button>
+          <button type="button" class="calc-btn btn-num" data-digit="6">6</button>
+          <button type="button" class="calc-btn btn-op" data-op="-" aria-label="减去">−</button>
+
+          <!-- Row 4 -->
+          <button type="button" class="calc-btn btn-num" data-digit="1">1</button>
+          <button type="button" class="calc-btn btn-num" data-digit="2">2</button>
+          <button type="button" class="calc-btn btn-num" data-digit="3">3</button>
+          <button type="button" class="calc-btn btn-op" data-op="+" aria-label="加上">+</button>
+
+          <!-- Row 5 -->
+          <button type="button" class="calc-btn btn-num" data-digit="0">0</button>
+          <button type="button" class="calc-btn btn-num" data-action="decimal" aria-label="小数点">.</button>
+          <button type="button" class="calc-btn btn-num btn-backspace" data-action="backspace" aria-label="退格">
+            <svg width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+              <path d="M21 4H8l-7 8 7 8h13a2 2 0 0 0 2-2V6a2 2 0 0 0-2-2z" />
+              <line x1="18" y1="9" x2="12" y2="15" />
+              <line x1="12" y1="9" x2="18" y2="15" />
+            </svg>
+          </button>
+          <button type="button" class="calc-btn btn-eq" data-action="equals" aria-label="等于">=</button>
+        </div>
+
+        <!-- Subtle Material Toast -->
+        <div class="m3-toast" id="m3-toast" role="status" aria-live="polite"></div>
+
+        <!-- Calculation History Bottom Sheet -->
+        <div class="sheet-backdrop" id="history-sheet" aria-hidden="true">
+          <div class="sheet-panel history-panel" role="dialog" aria-modal="true" aria-label="历史记录">
+            <div class="sheet-handle"></div>
+            <div class="sheet-header">
+              <h2>历史记录</h2>
+              <div class="sheet-header-actions">
+                <button type="button" class="text-btn danger" id="btn-clear-history">清除</button>
+                <button type="button" class="text-btn" id="btn-close-history">完成</button>
+              </div>
+            </div>
+            <div class="history-list" id="history-list"></div>
+          </div>
+        </div>
+      </section>
+
+      <!-- ==================== AI CHAT VIEW (MATERIAL YOU DARK) ==================== -->
+      <section class="view" id="chat-view" aria-label="AI 助手" aria-hidden="true">
+        <header class="chat-header">
+          <button type="button" class="back-calc-btn" id="btn-back-calc" title="快速返回计算器 (Esc)">
+            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+              <polyline points="15 18 9 12 15 6" />
+            </svg>
+            <span>计算器</span>
+          </button>
+
+          <div class="chat-title-group">
+            <div class="chat-title">AI 助手</div>
+            <button type="button" class="model-badge" id="model-badge" title="点击切换模型或配置 API">
+              <span class="badge-dot"></span>
+              <span id="model-badge-text">演示模式</span>
+            </button>
+          </div>
+
+          <div class="chat-header-actions">
+            <button type="button" class="m3-icon-btn" id="btn-expand" aria-label="切换沉浸全屏" title="切换沉浸全屏">
+              <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round">
+                <polyline points="15 3 21 3 21 9" />
+                <polyline points="9 21 3 21 3 15" />
+                <line x1="21" y1="3" x2="14" y2="10" />
+                <line x1="3" y1="21" x2="10" y2="14" />
+              </svg>
+            </button>
+            <button type="button" class="m3-icon-btn" id="btn-new-chat" aria-label="新对话" title="新对话">
+              <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round">
+                <path d="M12 20h9" />
+                <path d="M16.5 3.5a2.121 2.121 0 0 1 3 3L7 19l-4 1 1-4L16.5 3.5z" />
+              </svg>
+            </button>
+            <button type="button" class="m3-icon-btn" id="btn-settings" aria-label="设置" title="API 与暗号设置">
+              <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round">
+                <circle cx="12" cy="12" r="3" />
+                <path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 0 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 0 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 0 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 0 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z" />
+              </svg>
+            </button>
+          </div>
+        </header>
+
+        <!-- Messages Area -->
+        <div class="chat-messages" id="chat-messages">
+          <div class="chat-empty" id="chat-empty">
+            <div class="empty-orb">
+              <svg width="28" height="28" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+                <path d="M12 3l1.9 5.8L20 10.7l-5.8 1.9L12 18.5l-1.9-5.9L4 10.7l6.1-1.9L12 3z" />
+              </svg>
+            </div>
+            <h3>有什么可以帮你的？</h3>
+            <p>支持拍照识图、LaTeX 公式排版与 Gemini / DeepSeek / OpenAI 直连。按 <kbd>Esc</kbd> 或点左上角随时切回谷歌计算器。</p>
+            <div class="suggestion-grid" id="suggestion-grid">
+              <button type="button" class="suggestion-chip" data-prompt="帮我仔细识别这张照片里的内容、细节和文字信息。" data-require-photo="true">📷 识别照片内容</button>
+              <button type="button" class="suggestion-chip" data-prompt="请帮我解答图片中的题目，并用 LaTeX 写出清晰步骤。" data-require-photo="true">📝 拍题解答与公式</button>
+              <button type="button" class="suggestion-chip" data-prompt="请提取图片中的所有文字并翻译成地道中文。" data-require-photo="true">🌐 图中文字翻译</button>
+              <button type="button" class="suggestion-chip" data-prompt="公式">∑ 测试公式渲染</button>
+            </div>
+          </div>
+        </div>
+
+        <!-- Drag & Drop Overlay -->
+        <div class="drop-overlay" id="drop-overlay" aria-hidden="true">
+          <div class="drop-box">
+            <svg width="36" height="36" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+              <rect x="3" y="3" width="18" height="18" rx="4" />
+              <circle cx="8.5" cy="8.5" r="1.5" />
+              <polyline points="21 15 16 10 5 21" />
+            </svg>
+            <p>松开以上传照片</p>
+          </div>
+        </div>
+
+        <!-- Composer Footer -->
+        <footer class="chat-composer">
+          <div class="image-preview-strip" id="image-preview-strip" hidden></div>
+          <div class="composer-pill">
+            <input type="file" id="image-input" accept="image/*" multiple hidden />
+            <button type="button" class="composer-icon-btn" id="btn-upload-photo" aria-label="上传照片" title="上传或拍摄照片">
+              <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round">
+                <path d="M23 19a2 2 0 0 1-2 2H3a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h4l2-3h6l2 3h4a2 2 0 0 1 2 2z" />
+                <circle cx="12" cy="13" r="4" />
+              </svg>
+            </button>
+            <textarea id="chat-input" rows="1" placeholder="发消息，或上传/粘贴照片..." aria-label="输入消息"></textarea>
+            <button type="button" class="send-btn" id="btn-send" aria-label="发送消息" disabled>
+              <svg class="icon-send" width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round">
+                <line x1="12" y1="19" x2="12" y2="5" />
+                <polyline points="5 12 12 5 19 12" />
+              </svg>
+              <svg class="icon-stop" width="14" height="14" viewBox="0 0 24 24" fill="currentColor" hidden>
+                <rect x="4" y="4" width="16" height="16" rx="3" />
+              </svg>
+            </button>
+          </div>
+        </footer>
+      </section>
+    </div>
+
+    <!-- Settings Modal Sheet -->
+    <div class="sheet-backdrop" id="settings-sheet" aria-hidden="true">
+      <div class="sheet-panel settings-panel" role="dialog" aria-modal="true" aria-label="AI 与伪装设置">
+        <div class="sheet-handle"></div>
+        <div class="sheet-header">
+          <h2>AI 与伪装设置</h2>
+          <button type="button" class="text-btn" id="btn-close-settings">关闭</button>
+        </div>
+
+        <div class="settings-body">
+          <div class="setting-section">
+            <label class="setting-label" for="setting-provider">AI 接口模式</label>
+            <select class="setting-control" id="setting-provider">
+              <option value="demo">演示模式（免 Key 本地体验）</option>
+              <option value="gemini">Google Gemini API（原生识图）</option>
+              <option value="deepseek">DeepSeek API（支持对话与识图）</option>
+              <option value="openai">OpenAI / 兼容接口（支持官方与中转站）</option>
+            </select>
+          </div>
+
+          <div class="api-fields" id="api-fields" hidden>
+            <div class="setting-section">
+              <label class="setting-label" for="setting-base-url">接口 Base URL</label>
+              <input type="url" class="setting-control" id="setting-base-url" placeholder="https://generativelanguage.googleapis.com" autocomplete="off" />
+              <span class="setting-hint">已默认填好官方地址，只填 API Key 即可；每个提供商独立保存各自 Key</span>
+            </div>
+
+            <div class="setting-section">
+              <label class="setting-label" for="setting-api-key">API Key</label>
+              <div class="input-with-toggle">
+                <input type="password" class="setting-control" id="setting-api-key" placeholder="填入你的 API Key" autocomplete="off" />
+                <button type="button" class="toggle-vis-btn" id="btn-toggle-key" aria-label="显示或隐藏 Key">显示</button>
+              </div>
+            </div>
+
+            <div class="setting-section">
+              <label class="setting-label" for="setting-model">模型名称</label>
+              <input type="text" class="setting-control" id="setting-model" placeholder="gemini-4-hydrogen" autocomplete="off" />
+              <div class="preset-chips" id="model-presets"></div>
+            </div>
+
+            <div class="setting-section">
+              <label class="setting-label" for="setting-system-prompt">系统提示词（可选）</label>
+              <textarea class="setting-control setting-textarea" id="setting-system-prompt" rows="2" placeholder="自定义 AI 的人设与回答风格..."></textarea>
+            </div>
+
+            <div class="test-row">
+              <button type="button" class="secondary-btn" id="btn-test-api">测试连接</button>
+              <span class="test-status" id="test-status"></span>
+            </div>
+          </div>
+
+          <div class="setting-divider"></div>
+
+          <div class="setting-section">
+            <label class="setting-label" for="setting-passcode">计算器暗号密码（输入后按 = 解锁）</label>
+            <input type="text" inputmode="numeric" class="setting-control" id="setting-passcode" placeholder="例如 1314" maxlength="16" autocomplete="off" />
+          </div>
+
+          <label class="checkbox-row">
+            <input type="checkbox" id="setting-passcode-enabled" />
+            <span>启用暗号密码解锁</span>
+          </label>
+
+          <label class="checkbox-row">
+            <input type="checkbox" id="setting-icon-enabled" />
+            <span>启用右上角 ⋮ 图标直接进入</span>
+          </label>
+
+          <p class="privacy-note">所有 Key、暗号和聊天记录仅保存在你当前浏览器的 localStorage 中，不会上传到任何第三方服务器。</p>
+        </div>
+
+        <div class="settings-footer">
+          <button type="button" class="primary-btn" id="btn-save-settings">保存设置</button>
+        </div>
+      </div>
+    </div>
+
+    <!-- Image Lightbox -->
+    <div class="lightbox" id="lightbox" aria-hidden="true">
+      <button type="button" class="lightbox-close" id="btn-close-lightbox" aria-label="关闭大图">✕</button>
+      <img id="lightbox-img" alt="图片预览" />
+    </div>
+  </main>
+
+  <script defer src="https://cdn.jsdelivr.net/npm/katex@0.16.11/dist/katex.min.js" crossorigin="anonymous"></script>
+  <script src="app.js?v=20261217a" defer></script>
+</body>
+</html>
