@@ -52,6 +52,7 @@
     provider: 'demo',
     providers: createDefaultProviders(),
     systemPrompt: '你是一个简洁、聪明、乐于助人的多模态 AI 助手。当用户上传图片时，请仔细观察图片细节并用中文清晰作答；数学公式请使用标准 LaTeX 语法（$...$ 或 $$...$$）。',
+    theme: 'system',
     passcode: '1314',
     passcodeEnabled: true,
     iconEntryEnabled: true
@@ -147,6 +148,8 @@
     settingSystemPrompt: $('setting-system-prompt'),
     btnTestApi: $('btn-test-api'),
     testStatus: $('test-status'),
+    settingTheme: $('setting-theme'),
+    metaThemeColor: $('meta-theme-color'),
     settingPasscode: $('setting-passcode'),
     settingPasscodeEnabled: $('setting-passcode-enabled'),
     settingIconEnabled: $('setting-icon-enabled'),
@@ -169,6 +172,7 @@
         provider: parsed.provider || defaults.provider,
         providers: cloneProviders(parsed.providers),
         systemPrompt: typeof parsed.systemPrompt === 'string' ? parsed.systemPrompt : defaults.systemPrompt,
+        theme: ['system', 'light', 'dark'].includes(parsed.theme) ? parsed.theme : defaults.theme,
         passcode: typeof parsed.passcode === 'string' ? parsed.passcode : defaults.passcode,
         passcodeEnabled: typeof parsed.passcodeEnabled === 'boolean' ? parsed.passcodeEnabled : defaults.passcodeEnabled,
         iconEntryEnabled: typeof parsed.iconEntryEnabled === 'boolean' ? parsed.iconEntryEnabled : defaults.iconEntryEnabled
@@ -272,6 +276,20 @@
       renderBat();
       battery.addEventListener('levelchange', renderBat);
     }).catch(() => {});
+  }
+
+  function applyTheme(themeMode) {
+    const mode = ['system', 'light', 'dark'].includes(themeMode) ? themeMode : 'system';
+    const prefersDark = window.matchMedia?.('(prefers-color-scheme: dark)').matches;
+    const resolved = mode === 'system' ? (prefersDark ? 'dark' : 'light') : mode;
+    document.documentElement.dataset.theme = resolved;
+    if (dom.metaThemeColor) {
+      dom.metaThemeColor.setAttribute('content', resolved === 'dark' ? '#131318' : '#FCF9FE');
+    }
+    const appleStatusMeta = document.querySelector('meta[name="apple-mobile-web-app-status-bar-style"]');
+    if (appleStatusMeta) {
+      appleStatusMeta.setAttribute('content', resolved === 'dark' ? 'black-translucent' : 'default');
+    }
   }
 
   function syncFullscreenState() {
@@ -1397,6 +1415,7 @@
 
     dom.settingProvider.value = editingProvider;
     dom.settingSystemPrompt.value = settings.systemPrompt || '';
+    if (dom.settingTheme) dom.settingTheme.value = settings.theme || 'system';
     dom.settingPasscode.value = settings.passcode || '';
     dom.settingPasscodeEnabled.checked = Boolean(settings.passcodeEnabled);
     dom.settingIconEnabled.checked = Boolean(settings.iconEntryEnabled);
@@ -1409,22 +1428,26 @@
   function closeSettingsSheet() {
     dom.settingsSheet.classList.remove('open');
     dom.settingsSheet.setAttribute('aria-hidden', 'true');
+    applyTheme(settings.theme);
   }
 
   function handleSaveSettings() {
     snapshotCurrentProviderDraft();
     const rawPasscode = dom.settingPasscode.value.replace(/[^0-9]/g, '');
+    const selectedTheme = dom.settingTheme ? dom.settingTheme.value : (settings.theme || 'system');
 
     settings = {
       provider: editingProvider,
       providers: cloneProviders(settingsDraftProviders),
       systemPrompt: dom.settingSystemPrompt.value.trim(),
+      theme: ['system', 'light', 'dark'].includes(selectedTheme) ? selectedTheme : 'system',
       passcode: rawPasscode,
       passcodeEnabled: dom.settingPasscodeEnabled.checked,
       iconEntryEnabled: dom.settingIconEnabled.checked
     };
 
     saveSettings();
+    applyTheme(settings.theme);
     updateModelBadge();
     closeSettingsSheet();
     showToast('设置已保存');
@@ -1807,6 +1830,22 @@
       editingProvider = dom.settingProvider.value;
       applyProviderFieldsFromDraft(editingProvider);
     });
+    if (dom.settingTheme) {
+      dom.settingTheme.addEventListener('change', () => {
+        applyTheme(dom.settingTheme.value);
+      });
+    }
+    if (window.matchMedia) {
+      const darkMedia = window.matchMedia('(prefers-color-scheme: dark)');
+      const onSystemThemeChange = () => {
+        if ((settings.theme || 'system') === 'system') applyTheme('system');
+      };
+      if (typeof darkMedia.addEventListener === 'function') {
+        darkMedia.addEventListener('change', onSystemThemeChange);
+      } else if (typeof darkMedia.addListener === 'function') {
+        darkMedia.addListener(onSystemThemeChange);
+      }
+    }
     dom.modelPresets.addEventListener('click', (e) => {
       const chip = e.target.closest('.preset-chip');
       if (chip) dom.settingModel.value = chip.dataset.model || '';
@@ -1855,6 +1894,7 @@
 
   // ==================== INIT ====================
   function init() {
+    applyTheme(settings.theme);
     if ('serviceWorker' in navigator && (location.protocol === 'https:' || location.hostname === 'localhost')) {
       navigator.serviceWorker.register('./sw.js').catch(() => {});
     }

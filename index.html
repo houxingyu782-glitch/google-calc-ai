@@ -3,19 +3,33 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />
-  <meta name="theme-color" content="#FCF9FE" />
-  <meta name="color-scheme" content="light" />
+  <meta name="theme-color" id="meta-theme-color" content="#FCF9FE" />
+  <meta name="color-scheme" content="light dark" />
   <meta name="mobile-web-app-capable" content="yes" />
   <meta name="apple-mobile-web-app-capable" content="yes" />
   <meta name="apple-mobile-web-app-status-bar-style" content="default" />
   <meta name="apple-mobile-web-app-title" content="计算器" />
   <title>计算器</title>
-  <link rel="manifest" href="manifest.json?v=20261217g" />
+  <link rel="manifest" href="manifest.json?v=20261217h" />
   <link rel="icon" type="image/png" sizes="512x512" href="icon-512-v3.png" />
   <link rel="icon" type="image/png" sizes="192x192" href="icon-192-v3.png" />
   <link rel="apple-touch-icon" sizes="192x192" href="icon-192-v3.png" />
+  <script>
+    (function () {
+      try {
+        var raw = localStorage.getItem('google_calc_ai_settings_v1');
+        var saved = raw ? JSON.parse(raw) : {};
+        var mode = saved && saved.theme ? saved.theme : 'system';
+        var dark = mode === 'dark' || (mode === 'system' && window.matchMedia && window.matchMedia('(prefers-color-scheme: dark)').matches);
+        var resolved = dark ? 'dark' : 'light';
+        document.documentElement.dataset.theme = resolved;
+        var meta = document.getElementById('meta-theme-color');
+        if (meta) meta.setAttribute('content', dark ? '#131318' : '#FCF9FE');
+      } catch (e) {}
+    })();
+  </script>
   <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/katex@0.16.11/dist/katex.min.css" crossorigin="anonymous" />
-  <link rel="stylesheet" href="styles.css?v=20261217e" />
+  <link rel="stylesheet" href="styles.css?v=20261217f" />
 </head>
 <body>
   <main class="app-shell" id="app-shell">
@@ -316,6 +330,15 @@
           <div class="setting-divider"></div>
 
           <div class="setting-section">
+            <label class="setting-label" for="setting-theme">外观主题</label>
+            <select class="setting-control" id="setting-theme">
+              <option value="system">跟随系统（自动切换浅色/深色）</option>
+              <option value="light">浅色模式</option>
+              <option value="dark">深色模式</option>
+            </select>
+          </div>
+
+          <div class="setting-section">
             <label class="setting-label" for="setting-passcode">计算器暗号密码（输入后按 = 解锁）</label>
             <input type="text" inputmode="numeric" class="setting-control" id="setting-passcode" placeholder="例如 1314" maxlength="16" autocomplete="off" />
           </div>
@@ -369,6 +392,6 @@
   </main>
 
   <script defer src="https://cdn.jsdelivr.net/npm/katex@0.16.11/dist/katex.min.js" crossorigin="anonymous"></script>
-  <script src="app.js?v=20261217e" defer></script>
+  <script src="app.js?v=20261217f" defer></script>
 </body>
 </html>
