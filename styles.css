@@ -100,7 +100,8 @@ button {
   display: none;
   align-items: center;
   justify-content: space-between;
-  padding: max(8px, env(safe-area-inset-top)) 18px 6px;
+  min-height: max(32px, env(safe-area-inset-top));
+  padding: 2px max(22px, env(safe-area-inset-right)) 2px max(22px, env(safe-area-inset-left));
   font-size: 13px;
   font-weight: 500;
   letter-spacing: 0.01em;
