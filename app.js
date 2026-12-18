@@ -11,8 +11,8 @@
   const PROVIDER_DEFAULTS = {
     gemini: {
       baseUrl: 'https://generativelanguage.googleapis.com',
-      model: 'gemini-4-hydrogen',
-      presets: ['gemini-4-hydrogen', 'gemini-4-neon', 'gemini-4-carbon', 'gemini-2.5-flash']
+      model: 'gemini-helium',
+      presets: ['gemini-helium', 'gemini-4-neon']
     },
     deepseek: {
       baseUrl: 'https://api.deepseek.com',
@@ -167,10 +167,15 @@
       const raw = localStorage.getItem(STORAGE_KEYS.SETTINGS);
       if (!raw) return defaults;
       const parsed = JSON.parse(raw);
+      const providers = cloneProviders(parsed.providers);
+      const RETIRED_GEMINI_MODELS = ['gemini-4-hydrogen', 'gemini-4-carbon', 'gemini-2.5-flash', 'gemini-2.5-pro', 'gemini-2.0-flash'];
+      if (providers.gemini && RETIRED_GEMINI_MODELS.includes(providers.gemini.model)) {
+        providers.gemini.model = PROVIDER_DEFAULTS.gemini.model;
+      }
       return {
         ...defaults,
         provider: parsed.provider || defaults.provider,
-        providers: cloneProviders(parsed.providers),
+        providers,
         systemPrompt: typeof parsed.systemPrompt === 'string' ? parsed.systemPrompt : defaults.systemPrompt,
         theme: ['system', 'light', 'dark'].includes(parsed.theme) ? parsed.theme : defaults.theme,
         passcode: typeof parsed.passcode === 'string' ? parsed.passcode : defaults.passcode,
