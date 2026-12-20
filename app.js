@@ -1,6 +1,22 @@
 (() => {
   'use strict';
 
+  // Keep layout height equal to the visible area so the on-screen keyboard
+  // (IME) shrinks the app instead of covering the chat composer.
+  (function setupViewportHeight() {
+    const vv = window.visualViewport;
+    if (!vv) return;
+    const root = document.documentElement;
+    const update = () => {
+      root.style.setProperty('--app-height', vv.height + 'px');
+      window.scrollTo(0, 0);
+    };
+    vv.addEventListener('resize', update);
+    vv.addEventListener('scroll', update);
+    window.addEventListener('orientationchange', update);
+    update();
+  })();
+
   // ==================== CONSTANTS & KEYS ====================
   const STORAGE_KEYS = {
     SETTINGS: 'google_calc_ai_settings_v1',

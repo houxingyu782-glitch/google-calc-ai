@@ -1320,12 +1320,14 @@ html.pwa-fullscreen .android-status-bar {
     width: 100%;
     height: 100vh;
     height: 100lvh;
-    min-height: 100vh;
+    height: var(--app-height, 100lvh);
+    min-height: 0;
   }
 
   .app-shell,
   .sheet-backdrop {
     height: 100vh;
     height: 100lvh;
+    height: var(--app-height, 100lvh);
   }
 }
