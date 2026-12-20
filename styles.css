@@ -479,36 +479,52 @@ html.pwa-fullscreen .android-status-bar {
   font-variant-numeric: tabular-nums;
 }
 
-/* Double-Chevron Scientific Toggle (aligned above AC button) */
-.sci-toggle-row {
+/* Mode switch pill: 123 / fx / unit convert (left-aligned above the keypad) */
+.mode-switch-row {
   flex: 0 0 auto;
   width: 100%;
-  max-width: min(440px, 54vh);
-  margin: 0 auto 6px;
+  max-width: min(560px, 56vh);
+  margin: 0 auto 10px;
   padding: 0 10px;
-  display: grid;
-  grid-template-columns: repeat(4, 1fr);
 }
 
-.sci-chevron-btn {
-  width: 38px;
-  height: 34px;
-  margin: 0 auto;
+.mode-switch {
+  display: inline-flex;
+  align-items: center;
+  height: 54px;
+  border-radius: 999px;
+  background: var(--m3-num-bg);
+  padding: 0;
+}
+
+.mode-btn {
+  width: 60px;
+  height: 54px;
   border-radius: 999px;
   color: var(--m3-icon-fg);
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  transition: background-color 0.16s ease, transform 0.2s var(--ease-m3);
+  transition: background-color 0.2s ease, color 0.2s ease;
 }
 
-.sci-chevron-btn:hover {
-  background: var(--m3-icon-hover);
+.mode-btn.active {
+  background: var(--m3-icon-fg);
+  color: var(--m3-bg);
 }
 
-.sci-chevron-btn.open {
-  background: var(--m3-op-bg);
-  color: var(--m3-op-fg);
+.mode-digits {
+  font-size: 15px;
+  font-weight: 700;
+  letter-spacing: 0.12em;
+  font-variant-numeric: tabular-nums;
+}
+
+.mode-fx {
+  font-family: Georgia, 'Times New Roman', serif;
+  font-style: italic;
+  font-weight: 700;
+  font-size: 21px;
 }
 
 /* Collapsible Scientific Panel */
@@ -518,7 +534,7 @@ html.pwa-fullscreen .android-status-bar {
   grid-template-columns: repeat(5, 1fr);
   gap: 6px;
   width: 100%;
-  max-width: min(440px, 54vh);
+  max-width: min(560px, 56vh);
   margin: 0 auto 8px;
   padding: 0 10px;
 }
@@ -550,24 +566,24 @@ html.pwa-fullscreen .android-status-bar {
   flex: 0 0 auto;
   display: grid;
   grid-template-columns: repeat(4, 1fr);
-  gap: clamp(8px, 2.2vw, 11px);
+  gap: clamp(8px, 2.4vw, 12px);
   width: 100%;
-  max-width: min(440px, 53vh);
+  max-width: min(560px, 56vh);
   margin: 0 auto;
-  padding: 0 8px;
+  padding: 0 10px;
 }
 
 @media (max-width: 519px) {
-  .sci-toggle-row,
+  .mode-switch-row,
   .sci-panel,
   .keypad {
-    max-width: min(100%, 56vh);
+    max-width: min(100%, 60vh);
   }
 }
 
 .calc-btn {
-  aspect-ratio: 1 / 1;
-  border-radius: 50%;
+  aspect-ratio: 1.22 / 1;
+  border-radius: 999px;
   display: inline-flex;
   align-items: center;
   justify-content: center;
@@ -577,8 +593,8 @@ html.pwa-fullscreen .android-status-bar {
 }
 
 .calc-btn:active {
-  border-radius: 28%;
-  transform: scale(0.95);
+  border-radius: 30px;
+  transform: scale(0.96);
 }
 
 .btn-num {

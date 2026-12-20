@@ -117,7 +117,7 @@
     calcPreview: $('calc-preview'),
     keypad: $('keypad'),
     sciPanel: $('sci-panel'),
-    btnSciToggle: $('btn-sci-toggle'),
+    btnSciToggle: $('mode-switch'),
     btnSecretEntry: $('btn-secret-entry'),
     btnCalcFullscreen: $('btn-calc-fullscreen'),
     btnHistory: $('btn-history'),
@@ -1691,10 +1691,20 @@
       const btn = e.target.closest('.sci-btn');
       if (btn && btn.dataset.sci) inputSciToken(btn.dataset.sci);
     });
-    dom.btnSciToggle.addEventListener('click', () => {
-      const isHidden = dom.sciPanel.hidden;
-      dom.sciPanel.hidden = !isHidden;
-      dom.btnSciToggle.classList.toggle('open', isHidden);
+    dom.btnSciToggle.addEventListener('click', (e) => {
+      const btn = e.target.closest('.mode-btn');
+      if (!btn) return;
+      const mode = btn.dataset.mode;
+      if (mode === 'conv') {
+        showToast('单位换算暂不可用');
+        return;
+      }
+      dom.sciPanel.hidden = mode !== 'fx';
+      dom.btnSciToggle.querySelectorAll('.mode-btn').forEach((b) => {
+        const on = b === btn;
+        b.classList.toggle('active', on);
+        b.setAttribute('aria-selected', String(on));
+      });
     });
 
     // Discreet top-right ⋮ icon entry

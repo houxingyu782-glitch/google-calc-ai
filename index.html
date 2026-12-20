@@ -86,14 +86,22 @@
           </div>
         </div>
 
-        <!-- Double-Chevron Scientific Collapse Row (left-aligned above AC, exact screenshot match) -->
-        <div class="sci-toggle-row">
-          <button type="button" class="sci-chevron-btn" id="btn-sci-toggle" aria-label="展开科学计算" title="展开科学计算">
-            <svg width="18" height="22" viewBox="0 0 24 28" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round">
-              <polyline points="7 11 12 6 17 11" />
-              <polyline points="7 17 12 22 17 17" />
-            </svg>
-          </button>
+        <!-- Mode switch pill (123 / fx / unit convert), like the real Google Calculator -->
+        <div class="mode-switch-row">
+          <div class="mode-switch" id="mode-switch" role="tablist" aria-label="计算器模式">
+            <button type="button" class="mode-btn active" data-mode="num" role="tab" aria-selected="true" aria-label="基本计算" title="基本计算">
+              <span class="mode-digits">123</span>
+            </button>
+            <button type="button" class="mode-btn" data-mode="fx" role="tab" aria-selected="false" aria-label="科学计算" title="科学计算">
+              <span class="mode-fx">fx</span>
+            </button>
+            <button type="button" class="mode-btn" data-mode="conv" role="tab" aria-selected="false" aria-label="单位换算" title="单位换算">
+              <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                <path d="M4 9h15M15.5 5.5 19 9l-3.5 3.5" />
+                <path d="M20 15H5M8.5 11.5 5 15l3.5 3.5" />
+              </svg>
+            </button>
+          </div>
         </div>
 
         <!-- Collapsible Scientific Bar (hidden by default to match screenshot) -->
