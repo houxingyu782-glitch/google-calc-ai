@@ -505,7 +505,6 @@ html.pwa-fullscreen .android-status-bar {
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  transition: background-color 0.2s ease, color 0.2s ease;
 }
 
 .mode-btn.active {
