@@ -935,7 +935,7 @@
       return `<a href="${url}" target="_blank" rel="noopener noreferrer">${label}</a>`;
     });
     out = out.replace(/\*\*([^*]+)\*\*/g, '<strong>$1</strong>');
-    out = out.replace(/\*([^*]+)\*/g, '<em>$1</em>');
+    out = out.replace(/\*([^\s*](?:[^*]*[^\s*])?)\*/g, '<em>$1</em>');
     out = out.replace(/\\\$/g, '$');
 
     out = out.replace(/\u0001IC(\d+)\u0001/g, (_, idx) => inlineCodes[Number(idx)] || '');
@@ -1103,10 +1103,10 @@
     } else {
       if (msg.pending && !msg.text) {
         html += '<div class="typing-dots"><span></span><span></span><span></span></div>';
-      } else if (msg.error) {
-        html += `<div class="msg-error">${escapeHtml(msg.error)}</div>`;
-      } else if (msg.text) {
-        html += `<div class="md-body">${renderMarkdown(msg.text)}</div>`;
+      } else {
+        // Keep any partial streamed text visible when an error interrupts the reply
+        if (msg.text) html += `<div class="md-body">${renderMarkdown(msg.text)}</div>`;
+        if (msg.error) html += `<div class="msg-error">${escapeHtml(msg.error)}</div>`;
       }
     }
 
@@ -1347,6 +1347,8 @@
 
     chatMessages.push(userMsg);
     const contextSnapshot = chatMessages.slice(-16);
+    // Providers (notably Gemini) reject a conversation that starts with an assistant turn
+    while (contextSnapshot.length && contextSnapshot[0].role !== 'user') contextSnapshot.shift();
     chatMessages.push(assistantMsg);
 
     dom.chatInput.value = '';
