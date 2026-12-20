@@ -1579,6 +1579,12 @@
       },
       audio: false
     });
+    // The user may have closed the camera while the permission prompt was open;
+    // release the stream instead of leaving the camera running in the background.
+    if (!dom.cameraModal.classList.contains('open')) {
+      stream.getTracks().forEach((track) => track.stop());
+      return;
+    }
     activeCameraStream = stream;
     dom.cameraVideo.srcObject = stream;
     await dom.cameraVideo.play().catch(() => {});
@@ -1611,6 +1617,8 @@
     } catch {
       cameraFacingMode = cameraFacingMode === 'environment' ? 'user' : 'environment';
       showToast('无法切换摄像头');
+      // startCameraStream already stopped the old stream; bring the previous camera back
+      await startCameraStream(cameraFacingMode).catch(() => closeInAppCamera());
     }
   }
 
