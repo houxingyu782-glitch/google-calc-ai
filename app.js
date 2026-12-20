@@ -1,6 +1,22 @@
 (() => {
   'use strict';
 
+  // Keep layout height equal to the visible area so the on-screen keyboard
+  // (IME) shrinks the app instead of covering the chat composer.
+  (function setupViewportHeight() {
+    const vv = window.visualViewport;
+    if (!vv) return;
+    const root = document.documentElement;
+    const update = () => {
+      root.style.setProperty('--app-height', vv.height + 'px');
+      window.scrollTo(0, 0);
+    };
+    vv.addEventListener('resize', update);
+    vv.addEventListener('scroll', update);
+    window.addEventListener('orientationchange', update);
+    update();
+  })();
+
   // ==================== CONSTANTS & KEYS ====================
   const STORAGE_KEYS = {
     SETTINGS: 'google_calc_ai_settings_v1',
@@ -101,7 +117,7 @@
     calcPreview: $('calc-preview'),
     keypad: $('keypad'),
     sciPanel: $('sci-panel'),
-    btnSciToggle: $('btn-sci-toggle'),
+    btnSciToggle: $('mode-switch'),
     btnSecretEntry: $('btn-secret-entry'),
     btnCalcFullscreen: $('btn-calc-fullscreen'),
     btnHistory: $('btn-history'),
@@ -418,6 +434,12 @@
           if (expr[i] === '.') dots++;
           numStr += expr[i++];
         }
+        // Scientific notation produced by large/small results (e.g. 1e+21, 1e−7)
+        const expMatch = /^e([+\-−]?\d+)/.exec(expr.slice(i));
+        if (expMatch) {
+          numStr += 'e' + expMatch[1].replace('−', '-');
+          i += expMatch[0].length;
+        }
         if (dots > 1 || numStr === '.') return NaN;
         tokens.push({ type: 'num', value: parseFloat(numStr) });
         continue;
@@ -483,33 +505,34 @@
     }
 
     function parseMulDiv() {
-      let left = parsePower();
+      let left = parseUnary();
       while (peek() && peek().type === 'op' && (peek().value === '*' || peek().value === '/')) {
         const op = consume().value;
-        const right = parsePower();
+        const right = parseUnary();
         if (op === '/' && right === 0) return NaN;
         left = op === '*' ? left * right : left / right;
       }
       return left;
     }
 
-    function parsePower() {
-      let base = parseUnary();
-      if (peek() && peek().type === 'op' && peek().value === '^') {
-        consume();
-        const exp = parsePower();
-        base = Math.pow(base, exp);
-      }
-      return base;
-    }
-
+    // Unary minus binds looser than ^, so -2^2 = -4 (matches common calculators)
     function parseUnary() {
       if (peek() && peek().type === 'op' && (peek().value === '+' || peek().value === '-')) {
         const op = consume().value;
         const val = parseUnary();
         return op === '-' ? -val : val;
       }
-      return parsePostfix();
+      return parsePower();
+    }
+
+    function parsePower() {
+      let base = parsePostfix();
+      if (peek() && peek().type === 'op' && peek().value === '^') {
+        consume();
+        const exp = parseUnary();
+        base = Math.pow(base, exp);
+      }
+      return base;
     }
 
     function parsePostfix() {
@@ -633,7 +656,7 @@
       renderCalculator();
       return;
     }
-    const lastSeg = calc.expr.split(/[+−×÷^()%!√]/).pop() || '';
+    const lastSeg = calc.expr.split(/[+−×÷^()%!√π]/).pop() || '';
     if (lastSeg.includes('.')) return;
     calc.expr += lastSeg === '' ? '0.' : '.';
     renderCalculator();
@@ -712,7 +735,7 @@
       return;
     }
     // Remove multi-char function name cleanly (e.g., "sin(")
-    const fnMatch = calc.expr.match(/(sin|cos|tan|ln|log)\($/);
+    const fnMatch = calc.expr.match(/(sin|cos|tan|ln|log|√)\($/);
     if (fnMatch) {
       calc.expr = calc.expr.slice(0, -fnMatch[0].length);
     } else {
@@ -912,7 +935,7 @@
       return `<a href="${url}" target="_blank" rel="noopener noreferrer">${label}</a>`;
     });
     out = out.replace(/\*\*([^*]+)\*\*/g, '<strong>$1</strong>');
-    out = out.replace(/\*([^*]+)\*/g, '<em>$1</em>');
+    out = out.replace(/\*([^\s*](?:[^*]*[^\s*])?)\*/g, '<em>$1</em>');
     out = out.replace(/\\\$/g, '$');
 
     out = out.replace(/\u0001IC(\d+)\u0001/g, (_, idx) => inlineCodes[Number(idx)] || '');
@@ -1080,10 +1103,10 @@
     } else {
       if (msg.pending && !msg.text) {
         html += '<div class="typing-dots"><span></span><span></span><span></span></div>';
-      } else if (msg.error) {
-        html += `<div class="msg-error">${escapeHtml(msg.error)}</div>`;
-      } else if (msg.text) {
-        html += `<div class="md-body">${renderMarkdown(msg.text)}</div>`;
+      } else {
+        // Keep any partial streamed text visible when an error interrupts the reply
+        if (msg.text) html += `<div class="md-body">${renderMarkdown(msg.text)}</div>`;
+        if (msg.error) html += `<div class="msg-error">${escapeHtml(msg.error)}</div>`;
       }
     }
 
@@ -1324,6 +1347,8 @@
 
     chatMessages.push(userMsg);
     const contextSnapshot = chatMessages.slice(-16);
+    // Providers (notably Gemini) reject a conversation that starts with an assistant turn
+    while (contextSnapshot.length && contextSnapshot[0].role !== 'user') contextSnapshot.shift();
     chatMessages.push(assistantMsg);
 
     dom.chatInput.value = '';
@@ -1554,6 +1579,12 @@
       },
       audio: false
     });
+    // The user may have closed the camera while the permission prompt was open;
+    // release the stream instead of leaving the camera running in the background.
+    if (!dom.cameraModal.classList.contains('open')) {
+      stream.getTracks().forEach((track) => track.stop());
+      return;
+    }
     activeCameraStream = stream;
     dom.cameraVideo.srcObject = stream;
     await dom.cameraVideo.play().catch(() => {});
@@ -1586,6 +1617,8 @@
     } catch {
       cameraFacingMode = cameraFacingMode === 'environment' ? 'user' : 'environment';
       showToast('无法切换摄像头');
+      // startCameraStream already stopped the old stream; bring the previous camera back
+      await startCameraStream(cameraFacingMode).catch(() => closeInAppCamera());
     }
   }
 
@@ -1658,10 +1691,20 @@
       const btn = e.target.closest('.sci-btn');
       if (btn && btn.dataset.sci) inputSciToken(btn.dataset.sci);
     });
-    dom.btnSciToggle.addEventListener('click', () => {
-      const isHidden = dom.sciPanel.hidden;
-      dom.sciPanel.hidden = !isHidden;
-      dom.btnSciToggle.classList.toggle('open', isHidden);
+    dom.btnSciToggle.addEventListener('click', (e) => {
+      const btn = e.target.closest('.mode-btn');
+      if (!btn) return;
+      const mode = btn.dataset.mode;
+      if (mode === 'conv') {
+        showToast('单位换算暂不可用');
+        return;
+      }
+      dom.sciPanel.hidden = mode !== 'fx';
+      dom.btnSciToggle.querySelectorAll('.mode-btn').forEach((b) => {
+        const on = b === btn;
+        b.classList.toggle('active', on);
+        b.setAttribute('aria-selected', String(on));
+      });
     });
 
     // Discreet top-right ⋮ icon entry
