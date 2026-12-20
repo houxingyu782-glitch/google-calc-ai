@@ -434,6 +434,12 @@
           if (expr[i] === '.') dots++;
           numStr += expr[i++];
         }
+        // Scientific notation produced by large/small results (e.g. 1e+21, 1e−7)
+        const expMatch = /^e([+\-−]?\d+)/.exec(expr.slice(i));
+        if (expMatch) {
+          numStr += 'e' + expMatch[1].replace('−', '-');
+          i += expMatch[0].length;
+        }
         if (dots > 1 || numStr === '.') return NaN;
         tokens.push({ type: 'num', value: parseFloat(numStr) });
         continue;
@@ -650,7 +656,7 @@
       renderCalculator();
       return;
     }
-    const lastSeg = calc.expr.split(/[+−×÷^()%!√]/).pop() || '';
+    const lastSeg = calc.expr.split(/[+−×÷^()%!√π]/).pop() || '';
     if (lastSeg.includes('.')) return;
     calc.expr += lastSeg === '' ? '0.' : '.';
     renderCalculator();
@@ -729,7 +735,7 @@
       return;
     }
     // Remove multi-char function name cleanly (e.g., "sin(")
-    const fnMatch = calc.expr.match(/(sin|cos|tan|ln|log)\($/);
+    const fnMatch = calc.expr.match(/(sin|cos|tan|ln|log|√)\($/);
     if (fnMatch) {
       calc.expr = calc.expr.slice(0, -fnMatch[0].length);
     } else {
