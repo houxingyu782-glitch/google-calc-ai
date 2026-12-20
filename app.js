@@ -345,6 +345,15 @@
     }, 2000);
   }
 
+  // Short haptic tick for button presses (Android; silently ignored where unsupported)
+  function haptic(ms = 12) {
+    try {
+      if (navigator.vibrate) navigator.vibrate(ms);
+    } catch {
+      // Ignore
+    }
+  }
+
   // ==================== VIEW SWITCHING ====================
   function openChatView() {
     activeView = 'chat';
@@ -1676,6 +1685,7 @@
     dom.keypad.addEventListener('click', (e) => {
       const btn = e.target.closest('button');
       if (!btn) return;
+      haptic(btn.dataset.action === 'equals' ? 20 : 12);
       if (btn.dataset.digit !== undefined) inputDigit(btn.dataset.digit);
       else if (btn.dataset.op) inputOperator(btn.dataset.op);
       else if (btn.dataset.action === 'clear') resetCalculatorAll();
@@ -1689,11 +1699,13 @@
     // Collapsible scientific panel
     dom.sciPanel.addEventListener('click', (e) => {
       const btn = e.target.closest('.sci-btn');
+      if (btn) haptic();
       if (btn && btn.dataset.sci) inputSciToken(btn.dataset.sci);
     });
     dom.btnSciToggle.addEventListener('click', (e) => {
       const btn = e.target.closest('.mode-btn');
       if (!btn) return;
+      haptic();
       const mode = btn.dataset.mode;
       if (mode === 'conv') {
         showToast('单位换算暂不可用');
