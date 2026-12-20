@@ -499,33 +499,34 @@
     }
 
     function parseMulDiv() {
-      let left = parsePower();
+      let left = parseUnary();
       while (peek() && peek().type === 'op' && (peek().value === '*' || peek().value === '/')) {
         const op = consume().value;
-        const right = parsePower();
+        const right = parseUnary();
         if (op === '/' && right === 0) return NaN;
         left = op === '*' ? left * right : left / right;
       }
       return left;
     }
 
-    function parsePower() {
-      let base = parseUnary();
-      if (peek() && peek().type === 'op' && peek().value === '^') {
-        consume();
-        const exp = parsePower();
-        base = Math.pow(base, exp);
-      }
-      return base;
-    }
-
+    // Unary minus binds looser than ^, so -2^2 = -4 (matches common calculators)
     function parseUnary() {
       if (peek() && peek().type === 'op' && (peek().value === '+' || peek().value === '-')) {
         const op = consume().value;
         const val = parseUnary();
         return op === '-' ? -val : val;
       }
-      return parsePostfix();
+      return parsePower();
+    }
+
+    function parsePower() {
+      let base = parsePostfix();
+      if (peek() && peek().type === 'op' && peek().value === '^') {
+        consume();
+        const exp = parseUnary();
+        base = Math.pow(base, exp);
+      }
+      return base;
     }
 
     function parsePostfix() {
