@@ -363,6 +363,8 @@
   // ==================== VIEW SWITCHING ====================
   function openChatView() {
     activeView = 'chat';
+    // Add a history entry so the system back gesture returns to the calculator
+    if (!history.state?.chat) history.pushState({ chat: true }, '');
     dom.appShell.classList.add('chat-mode');
     dom.calcView.classList.remove('view-active');
     dom.calcView.setAttribute('aria-hidden', 'true');
@@ -387,6 +389,59 @@
     closeInAppCamera();
     closeLightbox();
     document.title = '计算器';
+    if (document.activeElement instanceof HTMLElement) document.activeElement.blur();
+    if (history.state?.chat) history.back();
+  }
+
+  // Closes the topmost chat overlay; returns false when none is open
+  function closeTopOverlay() {
+    const overlays = [
+      [dom.cameraModal, closeInAppCamera],
+      [dom.lightbox, closeLightbox],
+      [dom.settingsSheet, closeSettingsSheet]
+    ];
+    for (const [el, close] of overlays) {
+      if (el.classList.contains('open')) {
+        close();
+        return true;
+      }
+    }
+    return false;
+  }
+
+  // Back gesture / button, plus an in-page swipe inward from either screen edge
+  function bindBackNavigation() {
+    if (history.state?.chat) history.replaceState(null, '');
+
+    window.addEventListener('popstate', () => {
+      if (activeView !== 'chat') return;
+      if (closeTopOverlay()) {
+        history.pushState({ chat: true }, '');
+        return;
+      }
+      openCalcView();
+    });
+
+    const EDGE_ZONE = 60;
+    const MIN_DISTANCE = 50;
+    let start = null;
+    dom.chatView.addEventListener('touchstart', (e) => {
+      start = null;
+      if (e.touches.length !== 1 || e.target.closest('pre, .math-block, textarea, input, .sheet-backdrop')) return;
+      const { clientX: x, clientY: y } = e.touches[0];
+      const fromRight = x >= window.innerWidth - EDGE_ZONE;
+      if (fromRight || x <= EDGE_ZONE) start = { x, y, dir: fromRight ? -1 : 1 };
+    }, { passive: true });
+    dom.chatView.addEventListener('touchmove', (e) => {
+      if (!start || activeView !== 'chat') return;
+      const dx = (e.touches[0].clientX - start.x) * start.dir;
+      const dy = Math.abs(e.touches[0].clientY - start.y);
+      if (dx >= MIN_DISTANCE && dx > dy * 1.5) {
+        start = null;
+        haptic();
+        openCalcView();
+      }
+    }, { passive: true });
   }
 
   // ==================== SAFE GOOGLE CALCULATOR EXPRESSION ENGINE ====================
@@ -2056,6 +2111,7 @@
     renderAllMessages();
     updateSendButtonState();
     bindEvents();
+    bindBackNavigation();
   }
 
   init();
