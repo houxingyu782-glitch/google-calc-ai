@@ -39,6 +39,11 @@
       baseUrl: 'https://api.openai.com/v1',
       model: 'gpt-5-mini',
       presets: ['gpt-5-mini', 'gpt-5', 'gpt-4.1', 'gpt-4o-mini']
+    },
+    claude: {
+      baseUrl: 'https://api.anthropic.com',
+      model: 'claude-sonnet-5-6',
+      presets: ['claude-sonnet-5-6', 'claude-opus-5-5', 'claude-haiku-5-5']
     }
   };
 
@@ -46,7 +51,8 @@
     return {
       gemini: { baseUrl: PROVIDER_DEFAULTS.gemini.baseUrl, apiKey: '', model: PROVIDER_DEFAULTS.gemini.model },
       deepseek: { baseUrl: PROVIDER_DEFAULTS.deepseek.baseUrl, apiKey: '', model: PROVIDER_DEFAULTS.deepseek.model },
-      openai: { baseUrl: PROVIDER_DEFAULTS.openai.baseUrl, apiKey: '', model: PROVIDER_DEFAULTS.openai.model }
+      openai: { baseUrl: PROVIDER_DEFAULTS.openai.baseUrl, apiKey: '', model: PROVIDER_DEFAULTS.openai.model },
+      claude: { baseUrl: PROVIDER_DEFAULTS.claude.baseUrl, apiKey: '', model: PROVIDER_DEFAULTS.claude.model }
     };
   }
 
@@ -1173,7 +1179,7 @@
         `已收到你上传的 **${imgCount} 张照片**：\n${imgDesc}\n\n` +
         (userMsg.text ? `你的提问是：「${userMsg.text}」\n\n` : '') +
         `目前处于 **演示模式**，尚未连接真实大模型。\n\n` +
-        `> 点击右上角 **⚙️ 设置**，选择 **Google Gemini**、**DeepSeek** 或 **OpenAI** 并填入 API Key，即可开始真实拍照识图与解题！`;
+        `> 点击右上角 **⚙️ 设置**，选择 **Google Gemini**、**DeepSeek**、**OpenAI** 或 **Claude** 并填入 API Key，即可开始真实拍照识图与解题！`;
     } else {
       const q = (userMsg.text || '').trim();
       if (/公式|latex|math|\$|\\\(|\\\[/i.test(q)) {
@@ -1189,7 +1195,7 @@
           `当前处于 **演示模式**。你可以：\n` +
           `- 点击左下角 **📷 相机按钮** 上传/拍摄照片\n` +
           `- 发送「公式」测试 LaTeX 数学公式渲染\n` +
-          `- 点击右上角 **⚙️ 设置** 填入 **Gemini / DeepSeek / OpenAI** API Key\n` +
+          `- 点击右上角 **⚙️ 设置** 填入 **Gemini / DeepSeek / OpenAI / Claude** API Key\n` +
           `- 点击左上角 **计算器** 或按 \`Esc\` 随时伪装返回`;
       }
     }
@@ -1316,6 +1322,74 @@
     });
   }
 
+  async function buildClaudeError(resp) {
+    const errText = await resp.text().catch(() => '');
+    return new Error(`Claude 请求失败 (${resp.status})：${errText.slice(0, 180) || resp.statusText}`);
+  }
+
+  function claudeEndpoint(baseUrl) {
+    const clean = (baseUrl || PROVIDER_DEFAULTS.claude.baseUrl).trim().replace(/\/+$/, '');
+    if (clean.endsWith('/v1/messages')) return clean;
+    return clean.endsWith('/v1') ? `${clean}/messages` : `${clean}/v1/messages`;
+  }
+
+  function claudeHeaders(apiKey) {
+    return {
+      'Content-Type': 'application/json',
+      'x-api-key': apiKey,
+      'anthropic-version': '2023-06-01',
+      // Required for calling the API directly from a browser (CORS)
+      'anthropic-dangerous-direct-browser-access': 'true'
+    };
+  }
+
+  async function streamClaudeReply(historyMsgs, onToken, signal) {
+    const cfg = getProviderConfig('claude');
+    if (!cfg.apiKey) throw new Error('请先在设置中填写 Claude API Key');
+
+    const messages = [];
+    for (const m of historyMsgs) {
+      if (m.error) continue;
+      const content = [];
+      for (const img of m.images || []) {
+        if (img.base64) {
+          content.push({ type: 'image', source: { type: 'base64', media_type: img.mimeType || 'image/jpeg', data: img.base64 } });
+        }
+      }
+      if (m.text) content.push({ type: 'text', text: m.text });
+      if (content.length) messages.push({ role: m.role === 'assistant' ? 'assistant' : 'user', content });
+    }
+
+    const body = { model: cfg.model, max_tokens: 8192, stream: true, messages };
+    if (settings.systemPrompt && settings.systemPrompt.trim()) {
+      body.system = settings.systemPrompt.trim();
+    }
+
+    const resp = await fetch(claudeEndpoint(cfg.baseUrl), {
+      method: 'POST',
+      headers: claudeHeaders(cfg.apiKey),
+      body: JSON.stringify(body),
+      signal
+    });
+    if (!resp.ok) throw await buildClaudeError(resp);
+
+    let streamError = '';
+    await readSSEStream(resp, (dataStr) => {
+      let json;
+      try {
+        json = JSON.parse(dataStr);
+      } catch {
+        return;
+      }
+      if (json.type === 'content_block_delta' && json.delta?.type === 'text_delta') {
+        onToken(json.delta.text);
+      } else if (json.type === 'error') {
+        streamError = json.error?.message || '未知错误';
+      }
+    });
+    if (streamError) throw new Error(`Claude 响应中断：${streamError}`);
+  }
+
   async function readSSEStream(resp, onDataLine) {
     if (!resp.body) throw new Error('当前浏览器环境不支持流式响应');
     const reader = resp.body.getReader();
@@ -1385,6 +1459,8 @@
         await streamGeminiReply(contextSnapshot, onToken, currentAbortController.signal);
       } else if (settings.provider === 'deepseek' || settings.provider === 'openai') {
         await streamOpenAICompatReply(contextSnapshot, onToken, currentAbortController.signal, settings.provider);
+      } else if (settings.provider === 'claude') {
+        await streamClaudeReply(contextSnapshot, onToken, currentAbortController.signal);
       } else {
         await streamDemoReply(userMsg, onToken, currentAbortController.signal);
       }
@@ -1521,6 +1597,16 @@
           body: JSON.stringify({
             contents: [{ role: 'user', parts: [{ text: 'hi' }] }],
             generationConfig: { maxOutputTokens: 8 }
+          })
+        });
+      } else if (provider === 'claude') {
+        resp = await fetch(claudeEndpoint(baseUrl), {
+          method: 'POST',
+          headers: claudeHeaders(apiKey),
+          body: JSON.stringify({
+            model: model || PROVIDER_DEFAULTS.claude.model,
+            max_tokens: 8,
+            messages: [{ role: 'user', content: 'hi' }]
           })
         });
       } else {

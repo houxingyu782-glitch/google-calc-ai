@@ -227,7 +227,7 @@
               </svg>
             </div>
             <h3>有什么可以帮你的？</h3>
-            <p>支持拍照识图、LaTeX 公式排版与 Gemini / DeepSeek / OpenAI 直连。按 <kbd>Esc</kbd> 或点左上角随时切回计算器。</p>
+            <p>支持拍照识图、LaTeX 公式排版与 Gemini / DeepSeek / OpenAI / Claude 直连。按 <kbd>Esc</kbd> 或点左上角随时切回计算器。</p>
             <div class="suggestion-grid" id="suggestion-grid">
               <button type="button" class="suggestion-chip" data-prompt="帮我仔细识别这张照片里的内容、细节和文字信息。" data-photo-mode="gallery">🖼️ 识别相册照片</button>
               <button type="button" class="suggestion-chip" data-prompt="请帮我解答图片中的题目，并用 LaTeX 写出清晰步骤。" data-photo-mode="camera">📷 拍题解答与公式</button>
@@ -300,6 +300,7 @@
               <option value="gemini">Google Gemini API（原生识图）</option>
               <option value="deepseek">DeepSeek API（支持对话与识图）</option>
               <option value="openai">OpenAI / 兼容接口（支持官方与中转站）</option>
+              <option value="claude">Claude API（Anthropic，支持识图）</option>
             </select>
           </div>
 
@@ -400,6 +401,6 @@
   </main>
 
   <script defer src="https://cdn.jsdelivr.net/npm/katex@0.16.11/dist/katex.min.js" crossorigin="anonymous"></script>
-  <script src="app.js?v=20261220b" defer></script>
+  <script src="app.js?v=20261224a" defer></script>
 </body>
 </html>
