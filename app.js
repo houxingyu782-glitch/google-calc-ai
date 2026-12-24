@@ -8,6 +8,7 @@
     if (!vv) return;
     const root = document.documentElement;
     const update = () => {
+      if (Math.abs(vv.scale - 1) > 0.01) return; // pinch zoom, not a keyboard
       root.style.setProperty('--app-height', vv.height + 'px');
       window.scrollTo(0, 0);
     };
@@ -142,7 +143,6 @@
     btnBackCalc: $('btn-back-calc'),
     modelBadge: $('model-badge'),
     modelBadgeText: $('model-badge-text'),
-    btnExpand: $('btn-expand'),
     btnNewChat: $('btn-new-chat'),
     btnSettings: $('btn-settings'),
     chatMessages: $('chat-messages'),
@@ -405,10 +405,12 @@
   function openConversationSheet() {
     renderConversationList();
     dom.convoSheet.classList.add('open');
+    pushOverlayEntry();
     dom.convoSheet.removeAttribute('aria-hidden');
   }
 
   function closeConversationSheet() {
+    dropOverlayEntry(dom.convoSheet);
     dom.convoSheet.classList.remove('open');
     dom.convoSheet.setAttribute('aria-hidden', 'true');
   }
@@ -511,7 +513,7 @@
     if (document.fullscreenElement || document.webkitFullscreenElement) return;
     if (window.matchMedia?.('(display-mode: fullscreen)').matches) return;
     // Leave alone the fullscreen toggles (they act themselves) and controls that open a keyboard or native picker
-    if (e.target.closest?.('#btn-expand, #btn-calc-fullscreen, input, textarea, select, label')) return;
+    if (e.target.closest?.('#btn-calc-fullscreen, input, textarea, select, label')) return;
     const el = document.documentElement;
     const req = el.requestFullscreen || el.webkitRequestFullscreen;
     if (!req) return;
@@ -574,6 +576,17 @@
     if (history.state?.chat) history.back();
   }
 
+  // Each chat overlay gets its own history entry, so the back gesture closes just it.
+  // (Re-adding an entry from inside popstate doesn't work: Chrome skips entries
+  // created without a tap, and the next back gesture would leave the app.)
+  function pushOverlayEntry() {
+    if (activeView === 'chat' && !history.state?.overlay) history.pushState({ chat: true, overlay: true }, '');
+  }
+
+  function dropOverlayEntry(el) {
+    if (el.classList.contains('open') && history.state?.overlay) history.back();
+  }
+
   // Closes the topmost chat overlay; returns false when none is open
   function closeTopOverlay() {
     const overlays = [
@@ -596,12 +609,8 @@
     if (history.state?.chat) history.replaceState(null, '');
 
     window.addEventListener('popstate', () => {
-      if (activeView !== 'chat') return;
-      if (closeTopOverlay()) {
-        history.pushState({ chat: true }, '');
-        return;
-      }
-      openCalcView();
+      if (activeView !== 'chat' || closeTopOverlay()) return;
+      if (!history.state?.chat) openCalcView();
     });
 
     const EDGE_ZONE = 60;
@@ -609,7 +618,7 @@
     let start = null;
     dom.chatView.addEventListener('touchstart', (e) => {
       start = null;
-      if (e.touches.length !== 1 || e.target.closest('pre, .math-block, textarea, input, .sheet-backdrop')) return;
+      if (e.touches.length !== 1 || e.target.closest('pre, .math-block, .table-wrap, textarea, input, .sheet-backdrop')) return;
       const { clientX: x, clientY: y } = e.touches[0];
       const fromRight = x >= window.innerWidth - EDGE_ZONE;
       if (fromRight || x <= EDGE_ZONE) start = { x, y, dir: fromRight ? -1 : 1 };
@@ -649,6 +658,15 @@
   function formatRawResult(num) {
     const clean = roundPrecision(num);
     return String(clean).replace('-', '−');
+  }
+
+  // Sine in degrees, exact at multiples of 90° (sin 180 = 0, not 1.2e-16)
+  function sinDeg(deg) {
+    const d = ((deg % 360) + 360) % 360;
+    if (d % 180 === 0) return 0;
+    if (d === 90) return 1;
+    if (d === 270) return -1;
+    return Math.sin((d * Math.PI) / 180);
   }
 
   function factorial(n) {
@@ -750,10 +768,27 @@
       let left = parseMulDiv();
       while (peek() && peek().type === 'op' && (peek().value === '+' || peek().value === '-')) {
         const op = consume().value;
-        const right = parseMulDiv();
+        const start = pos;
+        let right = parseMulDiv();
+        // 100+10% means "add 10% of 100", as on real calculators
+        if (isLonePercent(start, pos)) right *= left;
         left = op === '+' ? left + right : left - right;
       }
       return left;
+    }
+
+    // True when the term is just "<value>%", with no × ÷ ^ of its own
+    function isLonePercent(start, end) {
+      if (expanded[end - 1]?.value !== '%') return false;
+      let depth = 0;
+      for (let t = start; t < end; t++) {
+        const { type, value } = expanded[t];
+        if (type !== 'op') continue;
+        if (value === '(') depth++;
+        else if (value === ')') depth--;
+        else if (depth === 0 && (value === '*' || value === '/' || value === '^')) return false;
+      }
+      return true;
     }
 
     function parseMulDiv() {
@@ -818,9 +853,12 @@
           arg = parseUnary();
         }
         if (fn === 'sqrt') return arg < 0 ? NaN : Math.sqrt(arg);
-        if (fn === 'sin') return Math.sin((arg * Math.PI) / 180);
-        if (fn === 'cos') return Math.cos((arg * Math.PI) / 180);
-        if (fn === 'tan') return Math.tan((arg * Math.PI) / 180);
+        if (fn === 'sin') return sinDeg(arg);
+        if (fn === 'cos') return sinDeg(arg + 90);
+        if (fn === 'tan') {
+          const cos = sinDeg(arg + 90);
+          return cos === 0 ? NaN : sinDeg(arg) / cos;
+        }
         if (fn === 'ln') return arg <= 0 ? NaN : Math.log(arg);
         if (fn === 'log') return arg <= 0 ? NaN : Math.log10(arg);
         return NaN;
@@ -892,7 +930,8 @@
       calc.expr = d;
       calc.isError = false;
       calc.justEvaluated = false;
-    } else if (calc.expr === '0') {
+    } else if (calc.expr === '0' && !(settings.passcodeEnabled && settings.passcode.startsWith(`0${d}`))) {
+      // A leading zero is normally replaced, but must survive when the passcode starts with it
       calc.expr = d;
     } else {
       calc.expr += d;
@@ -926,10 +965,12 @@
       renderCalculator();
       return;
     }
-    if (/[+−×÷^]$/.test(calc.expr)) {
-      calc.expr = calc.expr.slice(0, -1) + sym;
+    if (sym === '−') {
+      // Minus may follow ×, ÷, ^ or ( as a sign: 5×−3
+      calc.expr = calc.expr.replace(/[+−]$/, '') + sym;
     } else {
-      calc.expr += sym;
+      const base = calc.expr.replace(/[+−×÷^]+$/, '');
+      if (base && !base.endsWith('(')) calc.expr = base + sym;
     }
     renderCalculator();
   }
@@ -972,9 +1013,10 @@
     if (type === 'sqrt') calc.expr += '√(';
     else if (type === 'pi') calc.expr += 'π';
     else if (type === 'pow') {
-      if (calc.expr && !/[+−×÷^]$/.test(calc.expr)) calc.expr += '^';
+      inputOperator('^');
+      return;
     } else if (type === 'fact') {
-      if (calc.expr && /[0-9)]$/.test(calc.expr)) calc.expr += '!';
+      if (/[0-9)π]$/.test(calc.expr)) calc.expr += '!';
     } else if (['sin', 'cos', 'tan', 'ln', 'log'].includes(type)) {
       calc.expr += `${type}(`;
     }
@@ -1085,9 +1127,14 @@
           canvas.width = width;
           canvas.height = height;
           const ctx = canvas.getContext('2d');
+          const keepPng = file.type === 'image/png' && file.size < 300 * 1024;
+          if (!keepPng) {
+            // JPEG has no transparency; without this, transparent areas turn black
+            ctx.fillStyle = '#ffffff';
+            ctx.fillRect(0, 0, width, height);
+          }
           ctx.drawImage(img, 0, 0, width, height);
 
-          const keepPng = file.type === 'image/png' && file.size < 300 * 1024;
           const mimeType = keepPng ? 'image/png' : 'image/jpeg';
           const dataUrl = keepPng ? canvas.toDataURL('image/png') : canvas.toDataURL('image/jpeg', 0.82);
           const base64 = dataUrl.split(',')[1] || '';
@@ -1120,6 +1167,7 @@
       return;
     }
     const toProcess = files.slice(0, remaining);
+    if (files.length > remaining) showToast('单条消息最多 4 张，多余的图片未添加');
     for (const file of toProcess) {
       try {
         const compressed = await compressImageFile(file);
@@ -1158,6 +1206,21 @@
       .replace(/>/g, '&gt;')
       .replace(/"/g, '&quot;')
       .replace(/'/g, '&#39;');
+  }
+
+  // KaTeX comes from a CDN. Loading it in the background keeps a slow or blocked
+  // CDN from delaying the calculator; formulas re-render once it arrives.
+  function loadKatex() {
+    const base = 'https://cdn.jsdelivr.net/npm/katex@0.16.11/dist/katex.min';
+    const css = document.createElement('link');
+    css.rel = 'stylesheet';
+    css.crossOrigin = 'anonymous';
+    css.href = `${base}.css`;
+    const js = document.createElement('script');
+    js.crossOrigin = 'anonymous';
+    js.src = `${base}.js`;
+    js.onload = () => { if (!isStreaming) renderAllMessages(); };
+    document.head.append(css, js);
   }
 
   function renderKatexMath(tex, displayMode) {
@@ -1199,7 +1262,10 @@
     if (!markdownText) return '';
 
     const codeBlocks = [];
-    let working = String(markdownText).replace(/```([a-zA-Z0-9_-]*)\n?([\s\S]*?)```/g, (_, lang, code) => {
+    let source = String(markdownText);
+    // Close a code fence that is still streaming in
+    if ((source.match(/```/g) || []).length % 2) source += '\n```';
+    let working = source.replace(/```([a-zA-Z0-9_-]*)\n?([\s\S]*?)```/g, (_, lang, code) => {
       const idx = codeBlocks.length;
       const cleanLang = escapeHtml(lang || 'code');
       const cleanCode = escapeHtml(code.replace(/\n$/, ''));
@@ -1254,8 +1320,26 @@
       if (inOl) { html.push('</ol>'); inOl = false; }
     };
 
-    for (const rawLine of lines) {
-      const trimmed = rawLine.trim();
+    const splitRow = (line) => line.trim().replace(/^\||\|$/g, '').split('|').map((c) => c.trim());
+
+    for (let ln = 0; ln < lines.length; ln++) {
+      const trimmed = lines[ln].trim();
+
+      // Table: a row with pipes followed by a |---|---| line
+      if (trimmed.includes('|') && /^\|?\s*:?-+:?\s*(\|\s*:?-+:?\s*)*\|?$/.test((lines[ln + 1] || '').trim()) && lines[ln + 1].includes('|')) {
+        closeLists();
+        const cells = (line, tag) =>
+          `<tr>${splitRow(line).map((c) => `<${tag}>${formatInlineMarkdown(c, inlineCodes, inlineMaths)}</${tag}>`).join('')}</tr>`;
+        let rows = '';
+        const head = cells(trimmed, 'th');
+        ln += 2;
+        while (ln < lines.length && lines[ln].includes('|')) rows += cells(lines[ln++], 'td');
+        ln--;
+        html.push(`<div class="table-wrap"><table><thead>${head}</thead><tbody>${rows}</tbody></table></div>`);
+        continue;
+      }
+
+      if (/^(-{3,}|\*{3,}|_{3,})$/.test(trimmed)) { closeLists(); html.push('<hr>'); continue; }
 
       const cbMatch = trimmed.match(/^\u0000CB(\d+)\u0000$/);
       if (cbMatch) { closeLists(); html.push(codeBlocks[Number(cbMatch[1])]); continue; }
@@ -1265,7 +1349,7 @@
 
       if (!trimmed) { closeLists(); continue; }
 
-      const headingMatch = trimmed.match(/^(#{1,3})\s+(.+)$/);
+      const headingMatch = trimmed.match(/^(#{1,6})\s+(.+)$/);
       if (headingMatch) {
         closeLists();
         const level = headingMatch[1].length;
@@ -1287,11 +1371,11 @@
         continue;
       }
 
-      const olMatch = trimmed.match(/^\d+\.\s+(.+)$/);
+      const olMatch = trimmed.match(/^(\d+)\.\s+(.+)$/);
       if (olMatch) {
         if (inUl) { html.push('</ul>'); inUl = false; }
-        if (!inOl) { html.push('<ol>'); inOl = true; }
-        html.push(`<li>${formatInlineMarkdown(olMatch[1], inlineCodes, inlineMaths)}</li>`);
+        if (!inOl) { html.push(`<ol start="${Number(olMatch[1])}">`); inOl = true; }
+        html.push(`<li>${formatInlineMarkdown(olMatch[2], inlineCodes, inlineMaths)}</li>`);
         continue;
       }
 
@@ -1391,6 +1475,11 @@
     dom.chatEmpty.hidden = true;
     for (const msg of chatMessages) appendMessageElement(msg);
     scrollChatToBottom();
+  }
+
+  function isChatNearBottom() {
+    const el = dom.chatMessages;
+    return el.scrollHeight - el.scrollTop - el.clientHeight < 80;
   }
 
   function scrollChatToBottom() {
@@ -1598,7 +1687,7 @@
       if (content.length) messages.push({ role: m.role === 'assistant' ? 'assistant' : 'user', content });
     }
 
-    const body = { model: cfg.model, max_tokens: 8192, stream: true, messages };
+    const body = { model: cfg.model, max_tokens: 16000, stream: true, messages };
     if (settings.systemPrompt && settings.systemPrompt.trim()) {
       body.system = settings.systemPrompt.trim();
     }
@@ -1621,6 +1710,8 @@
       }
       if (json.type === 'content_block_delta' && json.delta?.type === 'text_delta') {
         onToken(json.delta.text);
+      } else if (json.type === 'message_delta' && json.delta?.stop_reason === 'max_tokens') {
+        onToken('\n\n（回答过长，已被截断）');
       } else if (json.type === 'error') {
         streamError = json.error?.message || '未知错误';
       }
@@ -1690,8 +1781,10 @@
     const onToken = (chunk) => {
       assistantMsg.pending = false;
       assistantMsg.text += chunk;
+      // Follow the reply only if the reader hasn't scrolled up
+      const follow = isChatNearBottom();
       renderMessageContent(assistantBubble, assistantMsg);
-      scrollChatToBottom();
+      if (follow) scrollChatToBottom();
     };
 
     try {
@@ -1710,6 +1803,7 @@
         renderMessageContent(assistantBubble, assistantMsg);
       }
     } catch (err) {
+      const follow = isChatNearBottom();
       assistantMsg.pending = false;
       if (err && err.name === 'AbortError') {
         if (!assistantMsg.text) assistantMsg.text = '（已停止生成）';
@@ -1717,12 +1811,12 @@
         assistantMsg.error = err?.message || '请求出现异常，请检查网络或 API 配置';
       }
       renderMessageContent(assistantBubble, assistantMsg);
+      if (follow) scrollChatToBottom();
     } finally {
       isStreaming = false;
       currentAbortController = null;
       updateSendButtonState();
       saveMessages();
-      scrollChatToBottom();
     }
   }
 
@@ -1777,10 +1871,12 @@
 
     applyProviderFieldsFromDraft(editingProvider);
     dom.settingsSheet.classList.add('open');
+    pushOverlayEntry();
     dom.settingsSheet.removeAttribute('aria-hidden');
   }
 
   function closeSettingsSheet() {
+    dropOverlayEntry(dom.settingsSheet);
     dom.settingsSheet.classList.remove('open');
     dom.settingsSheet.setAttribute('aria-hidden', 'true');
     applyTheme(settings.theme);
@@ -1789,6 +1885,10 @@
   function handleSaveSettings() {
     snapshotCurrentProviderDraft();
     const rawPasscode = dom.settingPasscode.value.replace(/[^0-9]/g, '');
+    if (!dom.settingIconEnabled.checked && !(dom.settingPasscodeEnabled.checked && rawPasscode)) {
+      showToast('至少保留一种进入方式：暗号密码或 ⋮ 图标');
+      return;
+    }
     const selectedTheme = dom.settingTheme ? dom.settingTheme.value : (settings.theme || 'system');
 
     settings = {
@@ -1936,6 +2036,7 @@
 
   function closeInAppCamera() {
     stopCameraStream();
+    dropOverlayEntry(dom.cameraModal);
     dom.cameraModal.classList.remove('open');
     dom.cameraModal.setAttribute('aria-hidden', 'true');
   }
@@ -1972,6 +2073,7 @@
     }
     try {
       dom.cameraModal.classList.add('open');
+      pushOverlayEntry();
       dom.cameraModal.removeAttribute('aria-hidden');
       await startCameraStream(cameraFacingMode);
     } catch {
@@ -2033,10 +2135,12 @@
   function openLightbox(src) {
     dom.lightboxImg.src = src;
     dom.lightbox.classList.add('open');
+    pushOverlayEntry();
     dom.lightbox.removeAttribute('aria-hidden');
   }
 
   function closeLightbox() {
+    dropOverlayEntry(dom.lightbox);
     dom.lightbox.classList.remove('open');
     dom.lightbox.setAttribute('aria-hidden', 'true');
   }
@@ -2093,7 +2197,6 @@
     // Fullscreen triggers (double-tap readout, sci-panel button, or chat header button)
     dom.calcReadout.addEventListener('dblclick', toggleBrowserFullscreen);
     dom.btnCalcFullscreen.addEventListener('click', toggleBrowserFullscreen);
-    dom.btnExpand.addEventListener('click', toggleBrowserFullscreen);
     document.addEventListener('fullscreenchange', syncFullscreenState);
     document.addEventListener('webkitfullscreenchange', syncFullscreenState);
 
@@ -2224,7 +2327,8 @@
     dom.chatInput.addEventListener('keydown', (e) => {
       if (e.key === 'Enter' && !e.shiftKey && !e.isComposing) {
         e.preventDefault();
-        if (!dom.btnSend.disabled) handleSendOrStop();
+        // While a reply is streaming the button means "stop"; Enter must not trigger that
+        if (!isStreaming && !dom.btnSend.disabled) handleSendOrStop();
       }
     });
     dom.btnSend.addEventListener('click', handleSendOrStop);
@@ -2240,7 +2344,7 @@
           navigator.clipboard.writeText(codeEl.textContent || '').then(() => {
             copyBtn.textContent = '已复制';
             setTimeout(() => { copyBtn.textContent = '复制'; }, 1500);
-          });
+          }).catch(() => showToast('复制失败'));
         }
       }
     });
@@ -2306,6 +2410,7 @@
       }
 
       if (activeView !== 'calc' || dom.historySheet.classList.contains('open')) return;
+      if (e.ctrlKey || e.metaKey || e.altKey) return; // browser shortcuts such as Ctrl+-
 
       if (/^[0-9]$/.test(e.key)) { e.preventDefault(); inputDigit(e.key); }
       else if (e.key === '.') { e.preventDefault(); inputDecimal(); }
@@ -2339,6 +2444,7 @@
     bindEvents();
     bindBackNavigation();
     document.addEventListener('click', keepFullscreen);
+    loadKatex();
   }
 
   init();
