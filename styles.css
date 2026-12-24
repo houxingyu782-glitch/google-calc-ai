@@ -251,7 +251,14 @@ button {
   display: flex;
   flex-direction: column;
   overflow: hidden;
+  /* Follows the visible area so the keyboard never covers the composer */
+  height: var(--app-height, 100%);
 }
+
+/* Without the in-app status bar, keep headers clear of the system bar / camera cutout */
+.views-stage { margin-top: env(safe-area-inset-top); }
+html.in-fullscreen .views-stage,
+html.pwa-fullscreen .views-stage { margin-top: 0; }
 
 /* ==================== VIVO / ANDROID AIRPLANE MODE STATUS BAR ==================== */
 .android-status-bar {
@@ -274,6 +281,8 @@ button {
   .android-status-bar {
     display: flex;
   }
+
+  .views-stage { margin-top: 0; }
 }
 
 html.in-fullscreen .android-status-bar,
@@ -655,7 +664,7 @@ html.pwa-fullscreen .android-status-bar {
   opacity: 0;
   pointer-events: none;
   transition: opacity 0.2s ease, transform 0.2s ease;
-  z-index: 30;
+  z-index: 60;
 }
 
 .m3-toast.show {
@@ -719,7 +728,7 @@ html.pwa-fullscreen .android-status-bar {
   background: var(--m3-surface);
   color: var(--m3-on-surface-variant);
   font-size: 11px;
-  max-width: 175px;
+  max-width: min(100%, 175px);
 }
 
 .model-badge span:last-child {
@@ -754,7 +763,6 @@ html.pwa-fullscreen .android-status-bar {
   display: flex;
   flex-direction: column;
   gap: 14px;
-  scroll-behavior: smooth;
 }
 
 .chat-messages::-webkit-scrollbar { width: 5px; }
@@ -864,7 +872,12 @@ html.pwa-fullscreen .android-status-bar {
 .md-body > *:first-child { margin-top: 0; }
 .md-body > *:last-child { margin-bottom: 0; }
 .md-body p { margin: 0 0 8px; }
-.md-body h1, .md-body h2, .md-body h3 { font-size: 15.5px; font-weight: 600; margin: 10px 0 6px; }
+.md-body hr { border: 0; border-top: 1px solid var(--m3-outline); margin: 10px 0; }
+.md-body .table-wrap { overflow-x: auto; margin: 8px 0; }
+.md-body table { border-collapse: collapse; font-size: 13.5px; }
+.md-body th, .md-body td { border: 1px solid var(--m3-outline); padding: 5px 9px; text-align: left; }
+.md-body th { font-weight: 600; }
+.md-body h1, .md-body h2, .md-body h3, .md-body h4, .md-body h5, .md-body h6 { font-size: 15.5px; font-weight: 600; margin: 10px 0 6px; }
 .md-body ul, .md-body ol { margin: 6px 0 8px 18px; }
 .md-body li { margin-bottom: 3px; }
 .md-body blockquote { border-left: 3px solid var(--m3-eq-bg); padding-left: 10px; margin: 8px 0; color: var(--m3-on-surface-variant); }
