@@ -352,6 +352,10 @@ html.pwa-fullscreen .android-status-bar {
   opacity: 0;
   pointer-events: none;
   transform: scale(0.985) translateY(6px);
+}
+
+/* Animate only when entering chat; returning to the calculator is instant */
+#chat-view.view-active {
   transition: opacity 0.22s var(--ease-m3), transform 0.26s var(--ease-m3);
 }
 
