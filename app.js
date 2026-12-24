@@ -21,7 +21,8 @@
   const STORAGE_KEYS = {
     SETTINGS: 'google_calc_ai_settings_v1',
     HISTORY: 'google_calc_ai_history_v1',
-    MESSAGES: 'google_calc_ai_messages_v1'
+    MESSAGES: 'google_calc_ai_messages_v1',
+    CONVERSATIONS: 'google_calc_ai_conversations_v1'
   };
 
   const PROVIDER_DEFAULTS = {
@@ -80,6 +81,8 @@
     iconEntryEnabled: true
   };
 
+  const CONTEXT_LIMIT = 16;
+
   const OP_DISPLAY = {
     '+': '+',
     '-': '−',
@@ -92,7 +95,10 @@
   let settingsDraftProviders = null;
   let editingProvider = settings.provider || 'demo';
   let calcHistory = loadHistory();
-  let chatMessages = loadMessages();
+  const savedConversations = loadConversations();
+  let conversations = savedConversations.list;
+  let currentConversationId = savedConversations.currentId;
+  let chatMessages = conversations.find((c) => c.id === currentConversationId)?.messages || [];
   let pendingImages = [];
   let activeView = 'calc';
   let isStreaming = false;
@@ -140,6 +146,11 @@
     btnNewChat: $('btn-new-chat'),
     btnSettings: $('btn-settings'),
     chatMessages: $('chat-messages'),
+    contextHint: $('context-hint'),
+    btnConversations: $('btn-conversations'),
+    convoSheet: $('convo-sheet'),
+    convoList: $('convo-list'),
+    btnCloseConvos: $('btn-close-convos'),
     chatEmpty: $('chat-empty'),
     suggestionGrid: $('suggestion-grid'),
     dropOverlay: $('drop-overlay'),
@@ -246,41 +257,192 @@
     }
   }
 
-  function loadMessages() {
+  function newConversationId() {
+    return `c_${Date.now()}_${Math.random().toString(36).slice(2, 7)}`;
+  }
+
+  function conversationTitle(messages) {
+    const first = messages.find((m) => m.role === 'user');
+    return (first?.text || '').replace(/\s+/g, ' ').slice(0, 30) || '图片对话';
+  }
+
+  // base64 is not stored (it duplicates dataUrl), so rebuild it after loading
+  function restoreImageData(messages) {
+    for (const msg of messages) {
+      // The app was closed mid-reply: don't show typing dots forever
+      if (msg.pending) {
+        msg.pending = false;
+        if (!msg.text) msg.text = '（已停止生成）';
+      }
+      for (const img of msg.images || []) {
+        if (img.dataUrl && !img.base64) img.base64 = img.dataUrl.split(',')[1] || '';
+      }
+    }
+    return messages;
+  }
+
+  function loadConversations() {
     try {
-      const raw = localStorage.getItem(STORAGE_KEYS.MESSAGES);
-      const parsed = raw ? JSON.parse(raw) : [];
-      return Array.isArray(parsed) ? parsed : [];
+      const raw = localStorage.getItem(STORAGE_KEYS.CONVERSATIONS);
+      if (raw) {
+        const parsed = JSON.parse(raw);
+        const list = (parsed.list || []).filter((c) => c && Array.isArray(c.messages));
+        list.forEach((c) => restoreImageData(c.messages));
+        return { currentId: parsed.currentId || newConversationId(), list };
+      }
+      // First run after upgrading: keep the old single chat as the first conversation
+      const old = JSON.parse(localStorage.getItem(STORAGE_KEYS.MESSAGES) || '[]');
+      const id = newConversationId();
+      if (Array.isArray(old) && old.length) {
+        restoreImageData(old);
+        return { currentId: id, list: [{ id, title: conversationTitle(old), updatedAt: Date.now(), messages: old }] };
+      }
+      return { currentId: id, list: [] };
     } catch {
-      return [];
+      return { currentId: newConversationId(), list: [] };
+    }
+  }
+
+  function withoutImageData(messages) {
+    return messages.map((msg) => {
+      if (!msg.images || !msg.images.length) return msg;
+      return {
+        ...msg,
+        images: msg.images.map(({ id, name, mimeType, width, height }) => ({ id, name, mimeType, width, height, expired: true }))
+      };
+    });
+  }
+
+  function writeConversations(list) {
+    try {
+      localStorage.setItem(
+        STORAGE_KEYS.CONVERSATIONS,
+        JSON.stringify({ currentId: currentConversationId, list }, (key, value) => (key === 'base64' ? undefined : value))
+      );
+      localStorage.removeItem(STORAGE_KEYS.MESSAGES);
+      return true;
+    } catch {
+      return false;
+    }
+  }
+
+  // When storage is full, give up photos of other chats first, then older photos
+  // of the current chat, and only then the oldest conversations.
+  function persistConversations() {
+    if (writeConversations(conversations)) return;
+    let list = conversations.map((c) =>
+      c.id === currentConversationId ? c : { ...c, messages: withoutImageData(c.messages) }
+    );
+    if (writeConversations(list)) return;
+    list = list.map((c) =>
+      c.id !== currentConversationId
+        ? c
+        : { ...c, messages: [...withoutImageData(c.messages.slice(0, -4)), ...c.messages.slice(-4)] }
+    );
+    while (!writeConversations(list)) {
+      const others = list.filter((c) => c.id !== currentConversationId);
+      if (!others.length) return;
+      const oldest = others.reduce((x, y) => (x.updatedAt <= y.updatedAt ? x : y));
+      list = list.filter((c) => c !== oldest);
     }
   }
 
   function saveMessages() {
-    try {
-      localStorage.setItem(STORAGE_KEYS.MESSAGES, JSON.stringify(chatMessages));
-    } catch {
-      const trimmed = chatMessages.map((msg, idx) => {
-        const isRecent = idx >= chatMessages.length - 4;
-        if (isRecent || !msg.images || msg.images.length === 0) return msg;
-        return {
-          ...msg,
-          images: msg.images.map((img) => ({
-            id: img.id,
-            name: img.name,
-            mimeType: img.mimeType,
-            width: img.width,
-            height: img.height,
-            expired: true
-          }))
-        };
-      });
-      try {
-        localStorage.setItem(STORAGE_KEYS.MESSAGES, JSON.stringify(trimmed));
-      } catch {
-        // Ignore
+    if (chatMessages.length) {
+      let convo = conversations.find((c) => c.id === currentConversationId);
+      if (!convo) {
+        convo = { id: currentConversationId };
+        conversations.push(convo);
       }
+      convo.messages = chatMessages;
+      convo.title = conversationTitle(chatMessages);
+      convo.updatedAt = Date.now();
     }
+    persistConversations();
+  }
+
+  // ==================== CONVERSATIONS ====================
+  function showConversation(id, messages) {
+    if (isStreaming && currentAbortController) currentAbortController.abort();
+    currentConversationId = id;
+    chatMessages = messages;
+    persistConversations();
+    renderAllMessages();
+    updateSendButtonState();
+  }
+
+  function startNewConversation() {
+    if (!chatMessages.length) {
+      showToast('已经是新对话');
+      return;
+    }
+    showConversation(newConversationId(), []);
+    showToast('已新建对话，旧对话在列表里');
+  }
+
+  function renderConversationList() {
+    if (!conversations.length) {
+      dom.convoList.innerHTML = '<div class="history-empty">暂无保存的对话</div>';
+      return;
+    }
+    dom.convoList.innerHTML = [...conversations]
+      .sort((x, y) => y.updatedAt - x.updatedAt)
+      .map((c) => {
+        const time = new Date(c.updatedAt).toLocaleString('zh-CN', { month: 'numeric', day: 'numeric', hour: '2-digit', minute: '2-digit' });
+        return (
+          `<div class="convo-row${c.id === currentConversationId ? ' current' : ''}" data-id="${escapeHtml(c.id)}">` +
+          `<button type="button" class="convo-open">` +
+          `<span class="convo-title">${escapeHtml(c.title)}</span>` +
+          `<span class="convo-meta">${escapeHtml(time)} · ${c.messages.length} 条</span>` +
+          `</button>` +
+          `<button type="button" class="text-btn danger convo-delete">删除</button>` +
+          `</div>`
+        );
+      })
+      .join('');
+  }
+
+  function openConversationSheet() {
+    renderConversationList();
+    dom.convoSheet.classList.add('open');
+    dom.convoSheet.removeAttribute('aria-hidden');
+  }
+
+  function closeConversationSheet() {
+    dom.convoSheet.classList.remove('open');
+    dom.convoSheet.setAttribute('aria-hidden', 'true');
+  }
+
+  function handleConversationClick(e) {
+    const row = e.target.closest('.convo-row');
+    if (!row) return;
+    const convo = conversations.find((c) => c.id === row.dataset.id);
+    if (!convo) return;
+
+    const deleteBtn = e.target.closest('.convo-delete');
+    if (!deleteBtn) {
+      if (convo.id !== currentConversationId) showConversation(convo.id, convo.messages);
+      closeConversationSheet();
+      return;
+    }
+    // Two taps to delete, without a native dialog (which would leave fullscreen)
+    if (!deleteBtn.dataset.armed) {
+      deleteBtn.dataset.armed = '1';
+      deleteBtn.textContent = '确认删除';
+      return;
+    }
+    conversations = conversations.filter((c) => c !== convo);
+    if (convo.id === currentConversationId) showConversation(newConversationId(), []);
+    else persistConversations();
+    renderConversationList();
+  }
+
+  function updateContextHint() {
+    const sent = chatMessages.slice(-CONTEXT_LIMIT).filter((m) => !m.error).length;
+    const older = chatMessages.length - CONTEXT_LIMIT;
+    dom.contextHint.hidden = !chatMessages.length;
+    dom.contextHint.textContent =
+      `上下文 ${sent}/${CONTEXT_LIMIT} 条` + (older > 0 ? `（更早的 ${older} 条不再发送）` : '');
   }
 
   // ==================== STATUS BAR, BATTERY & FULLSCREEN ====================
@@ -404,6 +566,7 @@
     dom.calcView.classList.add('view-active');
     dom.calcView.removeAttribute('aria-hidden');
     closeSettingsSheet();
+    closeConversationSheet();
     closeInAppCamera();
     closeLightbox();
     document.title = '计算器';
@@ -416,7 +579,8 @@
     const overlays = [
       [dom.cameraModal, closeInAppCamera],
       [dom.lightbox, closeLightbox],
-      [dom.settingsSheet, closeSettingsSheet]
+      [dom.settingsSheet, closeSettingsSheet],
+      [dom.convoSheet, closeConversationSheet]
     ];
     for (const [el, close] of overlays) {
       if (el.classList.contains('open')) {
@@ -1152,6 +1316,7 @@
   }
 
   function updateSendButtonState() {
+    updateContextHint();
     const sendIcon = dom.btnSend.querySelector('.icon-send');
     const stopIcon = dom.btnSend.querySelector('.icon-stop');
 
@@ -1502,10 +1667,12 @@
     const assistantMsg = { id: `a_${Date.now() + 1}`, role: 'assistant', text: '', pending: true };
 
     chatMessages.push(userMsg);
-    const contextSnapshot = chatMessages.slice(-16);
+    const contextSnapshot = chatMessages.slice(-CONTEXT_LIMIT);
     // Providers (notably Gemini) reject a conversation that starts with an assistant turn
     while (contextSnapshot.length && contextSnapshot[0].role !== 'user') contextSnapshot.shift();
     chatMessages.push(assistantMsg);
+    // Save right away so switching chats mid-reply cannot lose this conversation
+    saveMessages();
 
     dom.chatInput.value = '';
     dom.chatInput.style.height = 'auto';
@@ -1958,10 +2125,13 @@
     dom.modelBadge.addEventListener('click', openSettingsSheet);
     dom.btnSettings.addEventListener('click', openSettingsSheet);
     dom.btnNewChat.addEventListener('click', () => {
-      if (isStreaming && currentAbortController) currentAbortController.abort();
-      chatMessages = [];
-      saveMessages();
-      renderAllMessages();
+      startNewConversation();
+    });
+    dom.btnConversations.addEventListener('click', openConversationSheet);
+    dom.btnCloseConvos.addEventListener('click', closeConversationSheet);
+    dom.convoList.addEventListener('click', handleConversationClick);
+    dom.convoSheet.addEventListener('click', (e) => {
+      if (e.target === dom.convoSheet) closeConversationSheet();
     });
 
     // Suggestion chips
@@ -2128,6 +2298,7 @@
         if (dom.cameraModal.classList.contains('open')) { closeInAppCamera(); return; }
         if (dom.lightbox.classList.contains('open')) { closeLightbox(); return; }
         if (dom.settingsSheet.classList.contains('open')) { closeSettingsSheet(); return; }
+        if (dom.convoSheet.classList.contains('open')) { closeConversationSheet(); return; }
         if (dom.historySheet.classList.contains('open')) { closeHistorySheet(); return; }
         if (activeView === 'chat') { openCalcView(); return; }
         resetCalculatorAll();
