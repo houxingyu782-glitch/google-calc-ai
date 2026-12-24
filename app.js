@@ -1033,7 +1033,13 @@
   }
 
   function backspaceExpr() {
-    if (calc.isError || calc.justEvaluated) {
+    if (calc.isError) {
+      // Bring the expression back so a typo can be corrected without retyping it all
+      calc.isError = false;
+      renderCalculator();
+      return;
+    }
+    if (calc.justEvaluated) {
       resetCalculatorAll();
       return;
     }
@@ -1409,7 +1415,7 @@
       return;
     }
     const cfg = getProviderConfig(settings.provider);
-    dom.modelBadgeText.textContent = cfg.model || settings.provider;
+    dom.modelBadgeText.textContent = cfg.model.replace(/^claude-/, '') || settings.provider;
     dom.modelBadge.classList.toggle('connected', Boolean(cfg.apiKey));
   }
 
