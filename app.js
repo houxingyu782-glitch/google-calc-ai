@@ -43,7 +43,7 @@
     claude: {
       baseUrl: 'https://api.anthropic.com',
       model: 'claude-sonnet-5-6',
-      presets: ['claude-sonnet-5-6', 'claude-opus-5-5', 'claude-haiku-5-5']
+      presets: ['claude-opus-5-6', 'claude-sonnet-5-6']
     }
   };
 
