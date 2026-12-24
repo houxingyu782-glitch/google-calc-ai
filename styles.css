@@ -251,12 +251,15 @@ button {
   display: flex;
   flex-direction: column;
   overflow: hidden;
+  /* clip, unlike hidden, can't be scrolled by focusing a field: hidden views and closed
+     sheets sit a few px low, and that scroll pushed the header off the top */
+  overflow: clip;
   /* Follows the visible area so the keyboard never covers the composer */
   height: var(--app-height, 100%);
 }
 
 /* Without the in-app status bar, keep headers clear of the system bar / camera cutout */
-.views-stage { margin-top: env(safe-area-inset-top); }
+.views-stage { margin-top: env(safe-area-inset-top); overflow: hidden; overflow: clip; }
 html.in-fullscreen .views-stage,
 html.pwa-fullscreen .views-stage { margin-top: 0; }
 
@@ -359,6 +362,7 @@ html.pwa-fullscreen .android-status-bar {
   display: flex;
   flex-direction: column;
   opacity: 0;
+  visibility: hidden; /* keeps the keyboard's "next" key out of the hidden view */
   pointer-events: none;
   transform: scale(0.985) translateY(6px);
 }
@@ -370,6 +374,7 @@ html.pwa-fullscreen .android-status-bar {
 
 .view.view-active {
   opacity: 1;
+  visibility: visible;
   pointer-events: auto;
   transform: scale(1) translateY(0);
 }
@@ -843,6 +848,7 @@ html.pwa-fullscreen .android-status-bar {
 .msg-row.assistant { align-self: flex-start; align-items: flex-start; }
 
 .msg-bubble {
+  max-width: 100%; /* wide formulas, tables and code scroll inside instead of leaving the screen */
   padding: 10px 14px;
   border-radius: 20px;
   font-size: 14.5px;
@@ -896,6 +902,7 @@ html.pwa-fullscreen .android-status-bar {
 .math-block .katex-display { margin: 0; }
 .md-body .katex { font-size: 1.05em; color: var(--m3-on-surface); }
 .math-inline { display: inline; }
+.md-body :not(pre) > code { overflow-wrap: anywhere; }
 
 .code-block {
   margin: 8px 0;
@@ -1073,11 +1080,12 @@ html.pwa-fullscreen .android-status-bar {
   justify-content: center;
   opacity: 0;
   pointer-events: none;
-  transition: opacity 0.22s ease;
+  visibility: hidden;
+  transition: opacity 0.22s ease, visibility 0.22s;
   z-index: 40;
 }
 
-.sheet-backdrop.open { opacity: 1; pointer-events: auto; }
+.sheet-backdrop.open { opacity: 1; visibility: visible; pointer-events: auto; }
 
 .sheet-panel {
   width: 100%;
@@ -1390,5 +1398,45 @@ html.pwa-fullscreen .android-status-bar {
     height: 100vh;
     height: 100lvh;
     height: var(--app-height, 100lvh);
+  }
+}
+
+/* Short screens (split screen, small phones): size keys by the height that is left,
+   so the number display is never squeezed out */
+@media (max-height: 640px) {
+  .calc-display-card { min-height: 0; flex: 1 1 0; padding-bottom: 0; }
+  .calc-readout { padding-bottom: 4px; }
+  .calc-input-wrap { min-height: 44px; }
+  .calc-input-line { font-size: 34px; }
+  .calc-cursor { height: 36px; }
+  .calc-preview-line { min-height: 22px; margin-top: 0; font-size: 18px; line-height: 22px; }
+
+  .mode-switch-row { max-width: 440px; margin-bottom: 8px; }
+  .mode-switch, .mode-btn { height: 40px; }
+  .sci-panel { max-width: 440px; }
+  .sci-btn { height: 30px; }
+
+  .keypad { max-width: 440px; gap: 6px; }
+  .calc-btn {
+    aspect-ratio: auto;
+    height: max(28px, calc((var(--app-height, 100vh) - 252px) / 5));
+    font-size: 24px;
+  }
+  .sci-panel:not([hidden]) ~ .keypad .calc-btn {
+    height: max(28px, calc((var(--app-height, 100vh) - 326px) / 5));
+  }
+}
+
+/* Phone on its side: display on the left, keys on the right */
+@media (max-height: 480px) and (min-width: 560px) {
+  #calc-view.view-active {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    grid-template-rows: 1fr auto auto;
+  }
+  .keypad { grid-column: 2; grid-row: 1 / span 3; align-self: end; }
+  .calc-btn,
+  .sci-panel:not([hidden]) ~ .keypad .calc-btn {
+    height: max(28px, calc((var(--app-height, 100vh) - 84px) / 5));
   }
 }
