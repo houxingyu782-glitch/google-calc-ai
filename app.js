@@ -83,6 +83,7 @@
   };
 
   const CONTEXT_LIMIT = 16;
+  const TRUNCATED_NOTE = '\n\n（回答过长，已被截断）';
 
   const OP_DISPLAY = {
     '+': '+',
@@ -101,6 +102,8 @@
   let currentConversationId = savedConversations.currentId;
   let chatMessages = conversations.find((c) => c.id === currentConversationId)?.messages || [];
   let pendingImages = [];
+  let imagesProcessing = 0; // photos still being compressed; sending waits for them
+  let chatPinned = true; // the reader is at the bottom of the chat
   let activeView = 'calc';
   let isStreaming = false;
   let currentAbortController = null;
@@ -576,24 +579,25 @@
     if (history.state?.chat) history.back();
   }
 
-  // Each chat overlay gets its own history entry, so the back gesture closes just it.
+  // Each overlay gets its own history entry, so the back gesture closes just it.
   // (Re-adding an entry from inside popstate doesn't work: Chrome skips entries
   // created without a tap, and the next back gesture would leave the app.)
   function pushOverlayEntry() {
-    if (activeView === 'chat' && !history.state?.overlay) history.pushState({ chat: true, overlay: true }, '');
+    if (!history.state?.overlay) history.pushState({ chat: activeView === 'chat', overlay: true }, '');
   }
 
   function dropOverlayEntry(el) {
     if (el.classList.contains('open') && history.state?.overlay) history.back();
   }
 
-  // Closes the topmost chat overlay; returns false when none is open
+  // Closes the topmost overlay; returns false when none is open
   function closeTopOverlay() {
     const overlays = [
       [dom.cameraModal, closeInAppCamera],
       [dom.lightbox, closeLightbox],
       [dom.settingsSheet, closeSettingsSheet],
-      [dom.convoSheet, closeConversationSheet]
+      [dom.convoSheet, closeConversationSheet],
+      [dom.historySheet, closeHistorySheet]
     ];
     for (const [el, close] of overlays) {
       if (el.classList.contains('open')) {
@@ -606,11 +610,11 @@
 
   // Back gesture / button, plus an in-page swipe inward from either screen edge
   function bindBackNavigation() {
-    if (history.state?.chat) history.replaceState(null, '');
+    if (history.state) history.replaceState(null, '');
 
     window.addEventListener('popstate', () => {
-      if (activeView !== 'chat' || closeTopOverlay()) return;
-      if (!history.state?.chat) openCalcView();
+      if (closeTopOverlay()) return;
+      if (activeView === 'chat' && !history.state?.chat) openCalcView();
     });
 
     const EDGE_ZONE = 60;
@@ -637,7 +641,7 @@
 
   // ==================== SAFE GOOGLE CALCULATOR EXPRESSION ENGINE ====================
   function roundPrecision(num) {
-    if (!Number.isFinite(num)) return num;
+    if (!Number.isFinite(num) || Number.isSafeInteger(num)) return Object.is(num, -0) ? 0 : num;
     const rounded = Number(num.toPrecision(12));
     return Object.is(rounded, -0) ? 0 : rounded;
   }
@@ -645,7 +649,7 @@
   function formatNumberResult(num) {
     if (!Number.isFinite(num)) return '格式错误';
     const clean = roundPrecision(num);
-    const str = String(clean);
+    const str = resultString(clean);
     if (str.includes('e') || str.includes('E')) return str;
     const isNeg = str.startsWith('-');
     const unsigned = isNeg ? str.slice(1) : str;
@@ -657,7 +661,12 @@
 
   function formatRawResult(num) {
     const clean = roundPrecision(num);
-    return String(clean).replace('-', '−');
+    return resultString(clean).replace('-', '−');
+  }
+
+  // Beyond exact integer range use 1.23e+17 rather than padding with made-up zeros
+  function resultString(num) {
+    return Math.abs(num) > Number.MAX_SAFE_INTEGER ? num.toExponential() : String(num);
   }
 
   // Sine in degrees, exact at multiples of 90° (sin 180 = 0, not 1.2e-16)
@@ -1099,10 +1108,12 @@
   function openHistorySheet() {
     renderHistoryList();
     dom.historySheet.classList.add('open');
+    pushOverlayEntry();
     dom.historySheet.removeAttribute('aria-hidden');
   }
 
   function closeHistorySheet() {
+    dropOverlayEntry(dom.historySheet);
     dom.historySheet.classList.remove('open');
     dom.historySheet.setAttribute('aria-hidden', 'true');
   }
@@ -1168,6 +1179,8 @@
     }
     const toProcess = files.slice(0, remaining);
     if (files.length > remaining) showToast('单条消息最多 4 张，多余的图片未添加');
+    imagesProcessing += 1;
+    updateSendButtonState();
     for (const file of toProcess) {
       try {
         const compressed = await compressImageFile(file);
@@ -1176,6 +1189,7 @@
         showToast(`无法读取图片：${file.name || '未知文件'}`);
       }
     }
+    imagesProcessing -= 1;
     renderPendingImages();
     updateSendButtonState();
   }
@@ -1412,7 +1426,7 @@
       stopIcon.hidden = false;
     } else {
       const hasContent = dom.chatInput.value.trim().length > 0 || pendingImages.length > 0;
-      dom.btnSend.disabled = !hasContent;
+      dom.btnSend.disabled = !hasContent || imagesProcessing > 0;
       dom.btnSend.classList.remove('streaming');
       dom.btnSend.setAttribute('aria-label', '发送消息');
       sendIcon.hidden = false;
@@ -1483,6 +1497,7 @@
   }
 
   function scrollChatToBottom() {
+    chatPinned = true;
     dom.chatMessages.scrollTop = dom.chatMessages.scrollHeight;
   }
 
@@ -1535,6 +1550,13 @@
     }
   }
 
+  // Text to send for a message. A photo dropped to free storage leaves a note, so a
+  // photo-only turn doesn't vanish and break the user/assistant order.
+  function messageTextForModel(m) {
+    const lost = (m.images || []).filter((img) => !img.dataUrl).length;
+    return [lost ? `[${lost} 张图片已过期，无法查看]` : '', m.text].filter(Boolean).join('\n');
+  }
+
   async function streamGeminiReply(historyMsgs, onToken, signal) {
     const cfg = getProviderConfig('gemini');
     if (!cfg.apiKey) throw new Error('请先在设置中填写 Gemini API Key');
@@ -1554,7 +1576,8 @@
           }
         }
       }
-      if (m.text) parts.push({ text: m.text });
+      const text = messageTextForModel(m);
+      if (text) parts.push({ text });
       if (parts.length) contents.push({ role: m.role === 'assistant' ? 'model' : 'user', parts });
     }
 
@@ -1575,18 +1598,23 @@
       throw new Error(`Gemini 请求失败 (${resp.status})：${errText.slice(0, 180) || resp.statusText}`);
     }
 
+    let streamError = '';
     await readSSEStream(resp, (dataStr) => {
       if (dataStr === '[DONE]') return;
       try {
         const json = JSON.parse(dataStr);
-        const parts = json?.candidates?.[0]?.content?.parts || [];
-        for (const part of parts) {
-          if (part.text) onToken(part.text);
+        if (json?.error) streamError = json.error.message || '未知错误';
+        if (json?.promptFeedback?.blockReason) streamError = `内容被拦截（${json.promptFeedback.blockReason}）`;
+        const candidate = json?.candidates?.[0];
+        for (const part of candidate?.content?.parts || []) {
+          if (part.text && !part.thought) onToken(part.text);
         }
+        if (candidate?.finishReason === 'MAX_TOKENS') onToken(TRUNCATED_NOTE);
       } catch {
         // Ignore
       }
     });
+    if (streamError) throw new Error(`Gemini 响应中断：${streamError}`);
   }
 
   async function streamOpenAICompatReply(historyMsgs, onToken, signal, provider = 'openai') {
@@ -1606,13 +1634,13 @@
       if (m.error) continue;
       const usableImages = (m.images || []).filter((img) => Boolean(img.dataUrl));
       if (m.role === 'user' && usableImages.length > 0) {
-        const content = [{ type: 'text', text: m.text || '请分析这张图片。' }];
+        const content = [{ type: 'text', text: messageTextForModel(m) || '请分析这张图片。' }];
         for (const img of usableImages) {
           content.push({ type: 'image_url', image_url: { url: img.dataUrl } });
         }
         messages.push({ role: 'user', content });
-      } else if (m.text) {
-        messages.push({ role: m.role === 'assistant' ? 'assistant' : 'user', content: m.text });
+      } else if (messageTextForModel(m)) {
+        messages.push({ role: m.role === 'assistant' ? 'assistant' : 'user', content: messageTextForModel(m) });
       }
     }
 
@@ -1634,19 +1662,23 @@
       throw new Error(`${providerLabel} 请求失败 (${resp.status})：${errText.slice(0, 180) || resp.statusText}${imageHint}`);
     }
 
+    let streamError = '';
     await readSSEStream(resp, (dataStr) => {
       if (dataStr === '[DONE]') return;
       try {
         const json = JSON.parse(dataStr);
+        if (json?.error) streamError = json.error.message || '未知错误';
         const deltaObj = json?.choices?.[0]?.delta;
         const delta = deltaObj?.content;
         if (typeof delta === 'string' && delta.length > 0) {
           onToken(delta);
         }
+        if (json?.choices?.[0]?.finish_reason === 'length') onToken(TRUNCATED_NOTE);
       } catch {
         // Ignore
       }
     });
+    if (streamError) throw new Error(`${providerLabel} 响应中断：${streamError}`);
   }
 
   async function buildClaudeError(resp) {
@@ -1683,7 +1715,8 @@
           content.push({ type: 'image', source: { type: 'base64', media_type: img.mimeType || 'image/jpeg', data: img.base64 } });
         }
       }
-      if (m.text) content.push({ type: 'text', text: m.text });
+      const text = messageTextForModel(m);
+      if (text) content.push({ type: 'text', text });
       if (content.length) messages.push({ role: m.role === 'assistant' ? 'assistant' : 'user', content });
     }
 
@@ -1711,7 +1744,7 @@
       if (json.type === 'content_block_delta' && json.delta?.type === 'text_delta') {
         onToken(json.delta.text);
       } else if (json.type === 'message_delta' && json.delta?.stop_reason === 'max_tokens') {
-        onToken('\n\n（回答过长，已被截断）');
+        onToken(TRUNCATED_NOTE);
       } else if (json.type === 'error') {
         streamError = json.error?.message || '未知错误';
       }
@@ -1751,7 +1784,7 @@
       return;
     }
     const text = dom.chatInput.value.trim();
-    if (!text && !pendingImages.length) return;
+    if (imagesProcessing || (!text && !pendingImages.length)) return;
 
     dom.chatEmpty.hidden = true;
     const userMsg = { id: `u_${Date.now()}`, role: 'user', text, images: pendingImages.slice() };
@@ -1778,13 +1811,21 @@
     currentAbortController = new AbortController();
     updateSendButtonState();
 
-    const onToken = (chunk) => {
-      assistantMsg.pending = false;
-      assistantMsg.text += chunk;
+    let renderTimer = null;
+    const renderReply = () => {
+      clearTimeout(renderTimer);
+      renderTimer = null;
       // Follow the reply only if the reader hasn't scrolled up
       const follow = isChatNearBottom();
       renderMessageContent(assistantBubble, assistantMsg);
       if (follow) scrollChatToBottom();
+    };
+
+    const onToken = (chunk) => {
+      assistantMsg.pending = false;
+      assistantMsg.text += chunk;
+      // Re-rendering the whole reply per token gets slow on long answers, so batch it
+      if (!renderTimer) renderTimer = setTimeout(renderReply, 80);
     };
 
     try {
@@ -1800,19 +1841,16 @@
       if (!assistantMsg.text) {
         assistantMsg.pending = false;
         assistantMsg.text = '（模型未返回文本内容）';
-        renderMessageContent(assistantBubble, assistantMsg);
       }
     } catch (err) {
-      const follow = isChatNearBottom();
       assistantMsg.pending = false;
       if (err && err.name === 'AbortError') {
         if (!assistantMsg.text) assistantMsg.text = '（已停止生成）';
       } else {
-        assistantMsg.error = err?.message || '请求出现异常，请检查网络或 API 配置';
+        assistantMsg.error = err instanceof TypeError ? '网络连接失败或中断，请检查网络后重试' : err?.message || '请求出现异常，请检查网络或 API 配置';
       }
-      renderMessageContent(assistantBubble, assistantMsg);
-      if (follow) scrollChatToBottom();
     } finally {
+      renderReply();
       isStreaming = false;
       currentAbortController = null;
       updateSendButtonState();
@@ -2057,6 +2095,7 @@
       stream.getTracks().forEach((track) => track.stop());
       return;
     }
+    stopCameraStream(); // a second request may have finished first
     activeCameraStream = stream;
     dom.cameraVideo.srcObject = stream;
     await dom.cameraVideo.play().catch(() => {});
@@ -2253,6 +2292,9 @@
     // Direct camera capture, gallery upload, paste, drag & drop
     dom.btnTakePhoto.addEventListener('click', openInAppCamera);
     dom.btnCameraClose.addEventListener('click', closeInAppCamera);
+    document.addEventListener('visibilitychange', () => {
+      if (document.hidden && activeCameraStream) closeInAppCamera(); // don't keep filming in the background
+    });
     dom.btnCameraFlip.addEventListener('click', flipCameraFacing);
     dom.btnCameraShutter.addEventListener('click', captureCameraFrame);
     dom.btnCameraNative.addEventListener('click', () => {
@@ -2332,6 +2374,18 @@
       }
     });
     dom.btnSend.addEventListener('click', handleSendOrStop);
+
+    // Stay at the newest message when the keyboard opens or photos finish loading
+    dom.chatMessages.addEventListener('scroll', () => { chatPinned = isChatNearBottom(); }, { passive: true });
+    dom.chatMessages.addEventListener('load', () => { if (chatPinned) scrollChatToBottom(); }, true);
+    if (typeof ResizeObserver === 'function') {
+      let lastHeight = 0;
+      new ResizeObserver(() => {
+        const height = dom.chatMessages.clientHeight;
+        if (height !== lastHeight && chatPinned) scrollChatToBottom();
+        lastHeight = height;
+      }).observe(dom.chatMessages);
+    }
 
     // Lightbox & copy code
     dom.chatMessages.addEventListener('click', (e) => {
