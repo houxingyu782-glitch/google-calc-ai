@@ -176,6 +176,7 @@
     settingPasscodeEnabled: $('setting-passcode-enabled'),
     settingIconEnabled: $('setting-icon-enabled'),
     btnSaveSettings: $('btn-save-settings'),
+    btnForceUpdate: $('btn-force-update'),
 
     lightbox: $('lightbox'),
     lightboxImg: $('lightbox-img'),
@@ -1702,6 +1703,42 @@
     }
   }
 
+  // ==================== FORCE UPDATE ====================
+  // Re-downloads the app files past every cache, then reloads. localStorage
+  // (API keys, settings, chat history) is deliberately left untouched.
+  async function forceUpdate() {
+    const btn = dom.btnForceUpdate;
+    btn.disabled = true;
+    btn.textContent = '正在更新...';
+
+    const download = async (url) => {
+      const resp = await fetch(url, { cache: 'reload' });
+      if (!resp.ok) throw new Error(`HTTP ${resp.status}`);
+      return resp;
+    };
+
+    try {
+      const pageUrl = location.href.split('#')[0];
+      const html = await (await download(pageUrl)).text();
+      const doc = new DOMParser().parseFromString(html, 'text/html');
+      const assets = Array.from(doc.querySelectorAll('script[src], link[rel="stylesheet"], link[rel="manifest"]'))
+        .map((el) => new URL(el.getAttribute('src') || el.getAttribute('href'), pageUrl))
+        .filter((url) => url.origin === location.origin)
+        .map((url) => url.href);
+      await Promise.all(assets.map(download));
+
+      if ('serviceWorker' in navigator) {
+        const reg = await navigator.serviceWorker.getRegistration();
+        if (reg) await reg.update().catch(() => {});
+      }
+      location.reload();
+    } catch {
+      btn.disabled = false;
+      btn.textContent = '强制更新到最新版';
+      showToast('更新失败，请检查网络后重试');
+    }
+  }
+
   // ==================== IN-APP CAMERA & LIGHTBOX ====================
   function stopCameraStream() {
     if (activeCameraStream) {
@@ -2061,6 +2098,7 @@
     });
     dom.btnTestApi.addEventListener('click', testApiConnection);
     dom.btnSaveSettings.addEventListener('click', handleSaveSettings);
+    dom.btnForceUpdate.addEventListener('click', forceUpdate);
 
     dom.btnCloseLightbox.addEventListener('click', closeLightbox);
     dom.lightbox.addEventListener('click', (e) => {
