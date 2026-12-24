@@ -343,6 +343,23 @@
     }
   }
 
+  // Browsers only allow entering fullscreen from a user gesture, so whenever the
+  // app has dropped out of fullscreen, the next tap puts it back.
+  function keepFullscreen(e) {
+    if (document.fullscreenElement || document.webkitFullscreenElement) return;
+    if (window.matchMedia?.('(display-mode: fullscreen)').matches) return;
+    // Leave alone the fullscreen toggles (they act themselves) and controls that open a keyboard or native picker
+    if (e.target.closest?.('#btn-expand, #btn-calc-fullscreen, input, textarea, select, label')) return;
+    const el = document.documentElement;
+    const req = el.requestFullscreen || el.webkitRequestFullscreen;
+    if (!req) return;
+    try {
+      Promise.resolve(req.call(el, { navigationUI: 'hide' })).catch(() => {});
+    } catch {
+      // Unsupported: stay windowed
+    }
+  }
+
   function showToast(text) {
     dom.m3Toast.textContent = text;
     dom.m3Toast.classList.add('show');
@@ -2150,6 +2167,7 @@
     updateSendButtonState();
     bindEvents();
     bindBackNavigation();
+    document.addEventListener('click', keepFullscreen);
   }
 
   init();
